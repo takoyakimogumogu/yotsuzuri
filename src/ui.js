@@ -122,9 +122,8 @@ export function renderWordAnalysis(info) {
   `;
 }
 
-function renderResultRowHtml(resEntry, opts, pinnedIds) {
+function renderResultRowHtml(resEntry, opts) {
   const { item } = resEntry;
-  const isPinned = pinnedIds.has(item.id);
   const hitIndices = computeHitIndices(resEntry, opts);
 
   // 母音列ハイライト
@@ -155,9 +154,6 @@ function renderResultRowHtml(resEntry, opts, pinnedIds) {
       <td class="action-cell">
         <div class="row-actions">
           <button type="button" class="row-btn act-insert" data-surface="${escapeHtml(item.surface)}">挿入</button>
-          <button type="button" class="row-btn act-pin ${isPinned ? 'is-pinned' : ''}" data-id="${escapeHtml(item.id)}" aria-pressed="${isPinned ? 'true' : 'false'}">${isPinned ? '控え済' : '控える'}</button>
-          <button type="button" class="row-btn act-copy" data-surface="${escapeHtml(item.surface)}">複写</button>
-          <button type="button" class="row-btn act-requery" data-surface="${escapeHtml(item.surface)}">検索</button>
         </div>
       </td>
     </tr>
@@ -199,7 +195,6 @@ export function renderSearchResults(searchOut, state, groupLimits) {
     jumpEl.innerHTML = '';
   }
 
-  const pinnedIds = new Set(state.pinned.map(p => p.id));
   const defaultLimit = moraKeys.length === 1 ? 100 : 50;
 
   container.innerHTML = moraKeys.map(mora => {
@@ -212,7 +207,7 @@ export function renderSearchResults(searchOut, state, groupLimits) {
     const tankaNote = (mora === 5 || mora === 7) ? '・五七音' : '';
     const sameNote = isSameMora ? ' — 入力語と同じ音数' : '';
 
-    const rowsHtml = visibleList.map(r => renderResultRowHtml(r, opts, pinnedIds)).join('');
+    const rowsHtml = visibleList.map(r => renderResultRowHtml(r, opts)).join('');
     const moreHtml = remaining > 0
       ? `<div class="load-more-row">
            <button type="button" class="btn btn-more" data-more-mora="${mora}">
@@ -246,16 +241,15 @@ export function renderSearchResults(searchOut, state, groupLimits) {
   }).join('');
 }
 
-export function appendMoreRowsForMora(mora, searchOut, state, prevLimit, nextLimit) {
+export function appendMoreRowsForMora(mora, searchOut, prevLimit, nextLimit) {
   const list = searchOut.groups.get(mora);
   if (!list) return;
   const tbody = document.querySelector(`tbody[data-tbody-mora="${mora}"]`);
   const groupEl = document.getElementById(`mora-group-${mora}`);
   if (!tbody || !groupEl) return;
 
-  const pinnedIds = new Set(state.pinned.map(p => p.id));
   const slice = list.slice(prevLimit, nextLimit);
-  const html = slice.map(r => renderResultRowHtml(r, searchOut.opts, pinnedIds)).join('');
+  const html = slice.map(r => renderResultRowHtml(r, searchOut.opts)).join('');
   tbody.insertAdjacentHTML('beforeend', html);
 
   const remaining = list.length - nextLimit;
@@ -272,7 +266,7 @@ export function appendMoreRowsForMora(mora, searchOut, state, prevLimit, nextLim
   }
 }
 
-export function renderMemoStats(state, dict) {
+export function renderMemoStats(dict) {
   const ta = document.getElementById('memoTextarea');
   if (!ta) return;
   const text = ta.value;
@@ -283,24 +277,7 @@ export function renderMemoStats(state, dict) {
 
   const lineSummary = lineMorae.length > 0 ? `（各行：${lineMorae.join(' / ')}音）` : '';
   document.getElementById('memoLineStats').textContent = `合計 ${totalMora}音・${charCount}文字 ${lineSummary}`;
-  document.getElementById('dockSummary').textContent = `${totalMora}音 / 控え ${state.pinned.length}件`;
-}
-
-export function renderPinned(state, dict) {
-  const el = document.getElementById('pinnedList');
-  document.getElementById('pinCountLabel').textContent = `(${state.pinned.length}件)`;
-
-  if (state.pinned.length === 0) {
-    el.innerHTML = `<span class="muted-note">気になる響きを、ここに控えておけます。</span>`;
-  } else {
-    el.innerHTML = state.pinned.map(p => `
-      <span class="pin-item">
-        <button type="button" class="pin-insert tabular" data-surface="${escapeHtml(p.surface)}">${escapeHtml(p.surface)} (${p.moraCount}音)</button>
-        <button type="button" class="pin-remove" data-id="${escapeHtml(p.id)}" aria-label="${escapeHtml(p.surface)}の保存を外す">×</button>
-      </span>
-    `).join('');
-  }
-  renderMemoStats(state, dict);
+  document.getElementById('dockSummary').textContent = `${totalMora}音`;
 }
 
 export function countActiveDetailFilters(state) {
@@ -367,18 +344,11 @@ export function syncControlStyles(state) {
   }
 }
 
-export function renderMeaningModalHeader(entry, isPinned) {
+export function renderMeaningModalHeader(entry) {
   document.getElementById('meaningModalTitle').textContent = entry.surface;
   document.getElementById('meaningModalReading').textContent = entry.reading;
   document.getElementById('meaningModalMeta').textContent =
     `${entry.moraCount}音 ・ 響き ${entry.vowelStr} ・ ${ORIGIN_LABEL[entry.origin] || '和語'} / ${POS_LABEL[entry.pos] || '他'}`;
-
-  const pinBtn = document.getElementById('meaningPinBtn');
-  if (pinBtn) {
-    pinBtn.textContent = isPinned ? '控え済' : '控える';
-    pinBtn.classList.toggle('is-pinned', isPinned);
-    pinBtn.setAttribute('aria-pressed', String(isPinned));
-  }
 }
 
 export function renderMeaningModalLoading(extLinks) {

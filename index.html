@@ -196,25 +196,17 @@
     </section>
 
     <!-- Right Pane (>= 768px) / Bottom Sliding Dock (< 768px): Simple Memo -->
-    <aside id="memoDock" class="memo-dock" aria-label="メモと保存した語">
+    <aside id="memoDock" class="memo-dock" aria-label="メモ">
       <!-- Mobile Bottom Bar (hidden on >= 768px) -->
       <div class="memo-dock-bar">
         <button id="memoDockToggle" type="button" class="memo-dock-toggle" aria-expanded="false" aria-controls="memoDockBody">
           <span id="dockToggleLabel">メモを開く ▲</span>
-          <span id="dockSummary" class="field-hint tabular">0音 / 控え 0件</span>
+          <span id="dockSummary" class="field-hint tabular">0音</span>
         </button>
         <button id="dockQuickCopyBtn" type="button" class="btn btn-compact">コピー</button>
       </div>
 
       <div id="memoDockBody" class="memo-dock-body">
-        <section class="memo-block">
-          <div class="section-heading">
-            <span>控えた語 <span id="pinCountLabel" class="field-hint tabular">(0件)</span></span>
-            <button id="clearPinsBtn" type="button" class="btn btn-ghost btn-compact">すべて外す</button>
-          </div>
-          <div id="pinnedList" class="pinned-list"></div>
-        </section>
-
         <section class="memo-block">
           <div class="memo-header-row">
             <label for="memoTextarea" class="field-label field-label-inline">メモ</label>
@@ -223,7 +215,7 @@
               <button id="searchSelectionBtn" type="button" class="btn btn-compact">選択語を検索</button>
             </div>
           </div>
-          <textarea id="memoTextarea" rows="7" class="memo-textarea is-serif" placeholder="思いついた一節や、拾った言葉をそのまま置いておけます。候補の「挿入」を押すとカーソル位置に入ります。"></textarea>
+          <textarea id="memoTextarea" rows="10" class="memo-textarea is-serif" placeholder="思いついた一節や、拾った言葉をそのまま置いておけます。候補の「挿入」を押すとスペース区切りで入ります。"></textarea>
           <div class="memo-meta-row">
             <span id="memoLineStats" class="tabular">合計 0音・0文字</span>
           </div>
@@ -281,7 +273,6 @@
       <div id="meaningExternalLinks" class="meaning-ext-links"></div>
       <div class="modal-actions meaning-actions">
         <button id="meaningInsertBtn" type="button" class="btn btn-primary">メモに挿入</button>
-        <button id="meaningPinBtn" type="button" class="btn" aria-pressed="false">控える</button>
         <button id="meaningCopyBtn" type="button" class="btn">複写</button>
         <button id="meaningRequeryBtn" type="button" class="btn">この語で韻を探す</button>
       </div>
