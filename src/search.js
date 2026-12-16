@@ -48,7 +48,6 @@ export function executeSearch(state, dict) {
   const patNorm = normalizeVowelSeq(info.activePatternStr, opts).seq;
   const hasPattern = patNorm.length > 0;
 
-  const hasMoraFilter = state.moraFilters.size > 0;
   const posFilter = state.posFilter;
   const originFilter = state.originFilter;
   const keywordRaw = (state.resultKeyword || '').trim();
@@ -70,10 +69,6 @@ export function executeSearch(state, dict) {
   for (let i = 0; i < entries.length; i++) {
     const item = entries[i];
 
-    if (hasMoraFilter) {
-      const mKey = item.moraCount >= 8 ? '8+' : String(item.moraCount);
-      if (!state.moraFilters.has(mKey)) continue;
-    }
     if (posFilter !== 'all' && item.pos !== posFilter) continue;
     if (originFilter !== 'all' && item.origin !== originFilter) continue;
     if (keywordRaw) {
