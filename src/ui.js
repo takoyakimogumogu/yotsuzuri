@@ -55,15 +55,21 @@ export function copyText(text, label) {
 }
 
 export function renderDictMeta(dict, isLoadingExt = false) {
-  const badge = document.getElementById('dictCountBadge');
-  if (!badge) return;
+  const badges = [
+    document.getElementById('dictCountBadge'),
+    document.getElementById('mobileDictCountBadge')
+  ].filter(Boolean);
+  if (badges.length === 0) return;
+
+  let text;
   if (isLoadingExt) {
-    badge.textContent = '拡張辞書を読み込み中…';
-    return;
+    text = '拡張辞書を読み込み中…';
+  } else {
+    const stats = dict.getStats();
+    const extNote = dict.extEnabled ? '（拡張含む）' : '';
+    text = `蔵書 ${stats.total.toLocaleString()}語${extNote}`;
   }
-  const stats = dict.getStats();
-  const extNote = dict.extEnabled ? '（拡張含む）' : '';
-  badge.textContent = `蔵書 ${stats.total.toLocaleString()}語${extNote}`;
+  badges.forEach(el => { el.textContent = text; });
 }
 
 export function renderLoadingState(message = '書棚を開いています…') {
@@ -102,7 +108,7 @@ export function renderWordAnalysis(info) {
   const bar = document.getElementById('wordAnalysisBar');
   if (!bar) return;
   if (!info.rawWord) {
-    bar.innerHTML = `<span>ことばを入れるか、響き（母音）を指定してください</span>`;
+    bar.innerHTML = '';
     return;
   }
   if (!info.queryPhon || info.queryPhon.moraCount === 0) {
@@ -116,9 +122,8 @@ export function renderWordAnalysis(info) {
   `;
 }
 
-function renderResultRowHtml(resEntry, opts, pinnedIds) {
+function renderResultRowHtml(resEntry, opts) {
   const { item } = resEntry;
-  const isPinned = pinnedIds.has(item.id);
   const hitIndices = computeHitIndices(resEntry, opts);
 
   // 母音列ハイライト
@@ -148,10 +153,7 @@ function renderResultRowHtml(resEntry, opts, pinnedIds) {
       <td class="meta-cell">${ORIGIN_LABEL[item.origin] || '和語'} / ${POS_LABEL[item.pos] || '他'}</td>
       <td class="action-cell">
         <div class="row-actions">
-          <button type="button" class="row-btn act-insert" data-surface="${escapeHtml(item.surface)}">挿入</button>
-          <button type="button" class="row-btn act-pin ${isPinned ? 'is-pinned' : ''}" data-id="${escapeHtml(item.id)}" aria-pressed="${isPinned ? 'true' : 'false'}">${isPinned ? '控え済' : '控える'}</button>
-          <button type="button" class="row-btn act-copy" data-surface="${escapeHtml(item.surface)}">複写</button>
-          <button type="button" class="row-btn act-requery" data-surface="${escapeHtml(item.surface)}">検索</button>
+          <button type="button" class="row-btn act-insert" data-surface="${escapeHtml(item.surface)}" aria-label="「${escapeHtml(item.surface)}」をメモへ入れる">メモへ</button>
         </div>
       </td>
     </tr>
@@ -193,7 +195,6 @@ export function renderSearchResults(searchOut, state, groupLimits) {
     jumpEl.innerHTML = '';
   }
 
-  const pinnedIds = new Set(state.pinned.map(p => p.id));
   const defaultLimit = moraKeys.length === 1 ? 100 : 50;
 
   container.innerHTML = moraKeys.map(mora => {
@@ -206,7 +207,7 @@ export function renderSearchResults(searchOut, state, groupLimits) {
     const tankaNote = (mora === 5 || mora === 7) ? '・五七音' : '';
     const sameNote = isSameMora ? ' — 入力語と同じ音数' : '';
 
-    const rowsHtml = visibleList.map(r => renderResultRowHtml(r, opts, pinnedIds)).join('');
+    const rowsHtml = visibleList.map(r => renderResultRowHtml(r, opts)).join('');
     const moreHtml = remaining > 0
       ? `<div class="load-more-row">
            <button type="button" class="btn btn-more" data-more-mora="${mora}">
@@ -240,16 +241,15 @@ export function renderSearchResults(searchOut, state, groupLimits) {
   }).join('');
 }
 
-export function appendMoreRowsForMora(mora, searchOut, state, prevLimit, nextLimit) {
+export function appendMoreRowsForMora(mora, searchOut, prevLimit, nextLimit) {
   const list = searchOut.groups.get(mora);
   if (!list) return;
   const tbody = document.querySelector(`tbody[data-tbody-mora="${mora}"]`);
   const groupEl = document.getElementById(`mora-group-${mora}`);
   if (!tbody || !groupEl) return;
 
-  const pinnedIds = new Set(state.pinned.map(p => p.id));
   const slice = list.slice(prevLimit, nextLimit);
-  const html = slice.map(r => renderResultRowHtml(r, searchOut.opts, pinnedIds)).join('');
+  const html = slice.map(r => renderResultRowHtml(r, searchOut.opts)).join('');
   tbody.insertAdjacentHTML('beforeend', html);
 
   const remaining = list.length - nextLimit;
@@ -266,7 +266,7 @@ export function appendMoreRowsForMora(mora, searchOut, state, prevLimit, nextLim
   }
 }
 
-export function renderMemoStats(state, dict) {
+export function renderMemoStats(dict) {
   const ta = document.getElementById('memoTextarea');
   if (!ta) return;
   const text = ta.value;
@@ -277,31 +277,16 @@ export function renderMemoStats(state, dict) {
 
   const lineSummary = lineMorae.length > 0 ? `（各行：${lineMorae.join(' / ')}音）` : '';
   document.getElementById('memoLineStats').textContent = `合計 ${totalMora}音・${charCount}文字 ${lineSummary}`;
-  document.getElementById('dockSummary').textContent = `${totalMora}音 / 控え ${state.pinned.length}件`;
-}
-
-export function renderPinned(state, dict) {
-  const el = document.getElementById('pinnedList');
-  document.getElementById('pinCountLabel').textContent = `(${state.pinned.length}件)`;
-
-  if (state.pinned.length === 0) {
-    el.innerHTML = `<span class="muted-note">気になる響きを、ここに控えておけます。</span>`;
-  } else {
-    el.innerHTML = state.pinned.map(p => `
-      <span class="pin-item">
-        <button type="button" class="pin-insert tabular" data-surface="${escapeHtml(p.surface)}">${escapeHtml(p.surface)} (${p.moraCount}音)</button>
-        <button type="button" class="pin-remove" data-id="${escapeHtml(p.id)}" aria-label="${escapeHtml(p.surface)}の保存を外す">×</button>
-      </span>
-    `).join('');
-  }
-  renderMemoStats(state, dict);
+  document.getElementById('dockSummary').textContent = `${totalMora}音`;
 }
 
 export function countActiveDetailFilters(state) {
   let count = 0;
+  if (state.useManualVowel && state.vowelPattern.trim()) count++;
   if (state.moraFilters.size > 0) count++;
   if (state.posFilter !== 'all') count++;
   if (state.originFilter !== 'all') count++;
+  if (state.resultKeyword.trim()) count++;
   if (state.optSkipNQ) count++;
   if (!state.optLongVowel) count++;
   if (state.minMatch !== '2') count++;
@@ -327,7 +312,10 @@ export function syncControlStyles(state) {
 
   document.documentElement.classList.toggle('dark', state.darkMode);
   const themeBtn = document.getElementById('themeToggleBtn');
-  themeBtn.textContent = state.darkMode ? '昼の閲覧室' : '夜の書庫';
+  const themeLabel = document.getElementById('themeToggleLabel');
+  const nextThemeName = state.darkMode ? '昼の閲覧室' : '夜の書庫';
+  if (themeLabel) themeLabel.textContent = nextThemeName;
+  themeBtn.setAttribute('aria-label', `${nextThemeName}に切替`);
   themeBtn.setAttribute('aria-pressed', String(state.darkMode));
 
   const dock = document.getElementById('memoDock');
@@ -340,32 +328,27 @@ export function syncControlStyles(state) {
   const extToggle = document.getElementById('extDictToggle');
   if (extToggle) extToggle.checked = state.extDictEnabled;
 
-  // モバイル詳細絞り込みの開閉状態と適用件数
-  const filterDetails = document.getElementById('filterDetailsBody');
+  // モバイル詳細条件（母音パッド＋フィルタ群）の開閉状態と適用件数
+  const collapsible = document.getElementById('collapsibleControls');
   const filterToggleBtn = document.getElementById('mobileFilterToggle');
-  if (filterDetails && filterToggleBtn) {
-    filterDetails.classList.toggle('is-open', state.mobileFiltersOpen);
+  if (collapsible && filterToggleBtn) {
+    collapsible.classList.toggle('is-open', state.mobileFiltersOpen);
     filterToggleBtn.setAttribute('aria-expanded', String(state.mobileFiltersOpen));
     const activeCount = countActiveDetailFilters(state);
-    const countText = activeCount > 0 ? `（${activeCount}件適用中）` : '';
-    filterToggleBtn.textContent = state.mobileFiltersOpen
-      ? `詳細絞り込みを閉じる${countText} ▲`
-      : `詳細絞り込みを開く${countText} ▼`;
+    filterToggleBtn.classList.toggle('has-active', activeCount > 0);
+    if (state.mobileFiltersOpen) {
+      filterToggleBtn.textContent = '閉じる';
+    } else {
+      filterToggleBtn.textContent = activeCount > 0 ? `条件(${activeCount})` : '条件';
+    }
   }
 }
 
-export function renderMeaningModalHeader(entry, isPinned) {
+export function renderMeaningModalHeader(entry) {
   document.getElementById('meaningModalTitle').textContent = entry.surface;
   document.getElementById('meaningModalReading').textContent = entry.reading;
   document.getElementById('meaningModalMeta').textContent =
     `${entry.moraCount}音 ・ 響き ${entry.vowelStr} ・ ${ORIGIN_LABEL[entry.origin] || '和語'} / ${POS_LABEL[entry.pos] || '他'}`;
-
-  const pinBtn = document.getElementById('meaningPinBtn');
-  if (pinBtn) {
-    pinBtn.textContent = isPinned ? '控え済' : '控える';
-    pinBtn.classList.toggle('is-pinned', isPinned);
-    pinBtn.setAttribute('aria-pressed', String(isPinned));
-  }
 }
 
 export function renderMeaningModalLoading(extLinks) {

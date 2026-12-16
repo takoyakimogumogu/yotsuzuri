@@ -15,7 +15,6 @@ import {
   renderMeaningModalLoading,
   renderMeaningModalResult,
   renderMemoStats,
-  renderPinned,
   renderSearchResults,
   renderWordAnalysis,
   showToast,
@@ -43,7 +42,6 @@ const state = {
   mobileFiltersOpen: false,
   memoSerif: true,
   memoText: '',
-  pinned: [],
   dockOpen: false,
   darkMode: true
 };
@@ -58,7 +56,6 @@ function saveState() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       memoText: state.memoText,
       memoSerif: state.memoSerif,
-      pinned: state.pinned,
       darkMode: state.darkMode,
       extDictEnabled: state.extDictEnabled
     }));
@@ -74,7 +71,6 @@ function loadState() {
     const saved = JSON.parse(raw);
     if (typeof saved.memoText === 'string') state.memoText = saved.memoText;
     if (typeof saved.memoSerif === 'boolean') state.memoSerif = saved.memoSerif;
-    if (Array.isArray(saved.pinned)) state.pinned = saved.pinned;
     if (typeof saved.darkMode === 'boolean') state.darkMode = saved.darkMode;
     if (typeof saved.extDictEnabled === 'boolean') state.extDictEnabled = saved.extDictEnabled;
   } catch {
@@ -86,13 +82,18 @@ function insertIntoMemo(word) {
   const ta = document.getElementById('memoTextarea');
   const start = ta.selectionStart ?? ta.value.length;
   const end = ta.selectionEnd ?? ta.value.length;
-  ta.value = ta.value.slice(0, start) + word + ta.value.slice(end);
-  const nextPos = start + word.length;
+  const before = ta.value.slice(0, start);
+  const after = ta.value.slice(end);
+  const needLeadingSpace = before.length > 0 && !/[\s　、。（(「『【\[]$/.test(before);
+  const needTrailingSpace = after.length > 0 && !/^[\s　、。）)」』】\]]/.test(after);
+  const inserted = `${needLeadingSpace ? ' ' : ''}${word}${needTrailingSpace ? ' ' : ''}`;
+  ta.value = before + inserted + after;
+  const nextPos = start + (needLeadingSpace ? 1 : 0) + word.length;
   ta.setSelectionRange(nextPos, nextPos);
   state.memoText = ta.value;
   saveState();
-  renderMemoStats(state, dict);
-  showToast(`メモに「${word}」を挿入しました`);
+  renderMemoStats(dict);
+  showToast(`「${word}」をメモへ入れました`);
 }
 
 function runSearchNow() {
@@ -116,34 +117,6 @@ function scheduleSearch(delayMs = 60) {
   }, delayMs);
 }
 
-function togglePin(id) {
-  const idx = state.pinned.findIndex(p => p.id === id);
-  if (idx >= 0) {
-    state.pinned.splice(idx, 1);
-  } else {
-    const entry = dict.getById(id);
-    if (entry) {
-      state.pinned.unshift({
-        id: entry.id,
-        surface: entry.surface,
-        reading: entry.reading,
-        moraCount: entry.moraCount,
-        vowelStr: entry.vowelStr
-      });
-    }
-  }
-  saveState();
-  renderPinned(state, dict);
-
-  // 全再検索せず該当ボタンの見た目だけ即時更新（大量結果でも高速）
-  const isPinned = state.pinned.some(p => p.id === id);
-  document.querySelectorAll(`.act-pin[data-id="${CSS.escape(id)}"]`).forEach(btn => {
-    btn.classList.toggle('is-pinned', isPinned);
-    btn.setAttribute('aria-pressed', String(isPinned));
-    btn.textContent = isPinned ? '控え済' : '控える';
-  });
-}
-
 function bindEvents() {
   const wordInput = document.getElementById('wordInput');
   const vowelInput = document.getElementById('vowelInput');
@@ -161,6 +134,7 @@ function bindEvents() {
     state.useManualVowel = false;
     vowelInput.value = '';
     state.vowelPattern = '';
+    syncControlStyles(state);
     runSearchNow();
     wordInput.focus();
   });
@@ -168,6 +142,7 @@ function bindEvents() {
   vowelInput.addEventListener('input', () => {
     state.useManualVowel = true;
     state.vowelPattern = vowelInput.value;
+    syncControlStyles(state);
     scheduleSearch(60);
   });
 
@@ -175,6 +150,7 @@ function bindEvents() {
     vowelInput.value = '';
     state.vowelPattern = '';
     state.useManualVowel = true;
+    syncControlStyles(state);
     runSearchNow();
     vowelInput.focus();
   });
@@ -182,6 +158,7 @@ function bindEvents() {
   if (keywordInput) {
     keywordInput.addEventListener('input', () => {
       state.resultKeyword = keywordInput.value;
+      syncControlStyles(state);
       scheduleSearch(80);
     });
   }
@@ -196,6 +173,7 @@ function bindEvents() {
       vowelInput.value += btn.dataset.v;
     }
     state.vowelPattern = vowelInput.value;
+    syncControlStyles(state);
     runSearchNow();
   });
 
@@ -285,7 +263,7 @@ function bindEvents() {
       try {
         await dict.setExtendedEnabled(wantExt);
         renderDictMeta(dict, false);
-        renderMemoStats(state, dict);
+        renderMemoStats(dict);
         runSearchNow();
         showToast(wantExt
           ? `拡張辞書を有効にしました（計 ${dict.getStats().total.toLocaleString()}語）`
@@ -304,7 +282,7 @@ function bindEvents() {
     });
   }
 
-  // モバイル詳細絞り込みトグル
+  // モバイル詳細条件トグル
   const mobileFilterToggle = document.getElementById('mobileFilterToggle');
   if (mobileFilterToggle) {
     mobileFilterToggle.addEventListener('click', () => {
@@ -347,7 +325,7 @@ function bindEvents() {
     }
   });
 
-  // 結果テーブル内の操作（単語タップで意味表示・挿入・控える・複写・検索・さらに表示）
+  // 結果テーブル内の操作（単語タップで意味表示・挿入・さらに表示）
   let activeMeaningEntry = null;
   let meaningReqSeq = 0;
   const meaningModal = document.getElementById('meaningModal');
@@ -361,10 +339,9 @@ function bindEvents() {
     if (!entry) return;
     activeMeaningEntry = entry;
     const reqId = ++meaningReqSeq;
-    const isPinned = state.pinned.some(p => p.id === entry.id);
     const extLinks = buildExternalDictLinks(entry.surface);
 
-    renderMeaningModalHeader(entry, isPinned);
+    renderMeaningModalHeader(entry);
     renderMeaningModalLoading(extLinks);
     meaningModal.classList.add('is-open');
     document.getElementById('closeMeaningBtn').focus();
@@ -387,11 +364,9 @@ function bindEvents() {
     insertIntoMemo(activeMeaningEntry.surface);
   });
 
-  document.getElementById('meaningPinBtn').addEventListener('click', () => {
+  document.getElementById('meaningCopyBtn').addEventListener('click', () => {
     if (!activeMeaningEntry) return;
-    togglePin(activeMeaningEntry.id);
-    const isPinned = state.pinned.some(p => p.id === activeMeaningEntry.id);
-    renderMeaningModalHeader(activeMeaningEntry, isPinned);
+    copyText(activeMeaningEntry.surface);
   });
 
   document.getElementById('meaningRequeryBtn').addEventListener('click', () => {
@@ -420,52 +395,14 @@ function bindEvents() {
       const prevLimit = groupLimits.get(mora) || defaultLimit;
       const nextLimit = prevLimit + 60;
       groupLimits.set(mora, nextLimit);
-      appendMoreRowsForMora(mora, lastSearchOut, state, prevLimit, nextLimit);
+      appendMoreRowsForMora(mora, lastSearchOut, prevLimit, nextLimit);
       return;
     }
 
-    const btn = e.target.closest('button.row-btn');
-    if (!btn) return;
-    if (btn.classList.contains('act-insert')) {
-      insertIntoMemo(btn.dataset.surface);
-    } else if (btn.classList.contains('act-pin')) {
-      togglePin(btn.dataset.id);
-    } else if (btn.classList.contains('act-copy')) {
-      copyText(btn.dataset.surface);
-    } else if (btn.classList.contains('act-requery')) {
-      wordInput.value = btn.dataset.surface;
-      state.wordQuery = btn.dataset.surface;
-      state.useManualVowel = false;
-      runSearchNow();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    const insertBtn = e.target.closest('button.act-insert');
+    if (insertBtn) {
+      insertIntoMemo(insertBtn.dataset.surface);
     }
-  });
-
-  // 控えた語
-  document.getElementById('pinnedList').addEventListener('click', e => {
-    const ins = e.target.closest('.pin-insert');
-    if (ins) {
-      insertIntoMemo(ins.dataset.surface);
-      return;
-    }
-    const rem = e.target.closest('.pin-remove');
-    if (rem) togglePin(rem.dataset.id);
-  });
-
-  document.getElementById('clearPinsBtn').addEventListener('click', () => {
-    if (state.pinned.length === 0) return;
-    const prevIds = state.pinned.map(p => p.id);
-    state.pinned = [];
-    saveState();
-    renderPinned(state, dict);
-    prevIds.forEach(id => {
-      document.querySelectorAll(`.act-pin[data-id="${CSS.escape(id)}"]`).forEach(btn => {
-        btn.classList.remove('is-pinned');
-        btn.setAttribute('aria-pressed', 'false');
-        btn.textContent = '控える';
-      });
-    });
-    showToast('控えた語をすべて外しました');
   });
 
   // メモ
@@ -473,7 +410,7 @@ function bindEvents() {
   memoTa.addEventListener('input', () => {
     state.memoText = memoTa.value;
     saveState();
-    renderMemoStats(state, dict);
+    renderMemoStats(dict);
   });
 
   document.getElementById('fontToggleBtn').addEventListener('click', () => {
@@ -515,7 +452,7 @@ function bindEvents() {
       memoTa.value = '';
       state.memoText = '';
       saveState();
-      renderMemoStats(state, dict);
+      renderMemoStats(dict);
       showToast('メモを消去しました');
     }
   });
@@ -565,6 +502,37 @@ function bindEvents() {
   document.getElementById('openImportBtn').addEventListener('click', openModal);
   document.getElementById('closeImportBtn').addEventListener('click', closeModal);
   document.getElementById('cancelImportBtn').addEventListener('click', closeModal);
+
+  // モバイルヘッダーメニュー（蔵書数・辞書追加）
+  const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+  const mobileHeaderMenu = document.getElementById('mobileHeaderMenu');
+  const mobileOpenImportBtn = document.getElementById('mobileOpenImportBtn');
+  const closeMobileMenu = () => {
+    if (!mobileHeaderMenu || !mobileMenuBtn) return;
+    mobileHeaderMenu.hidden = true;
+    mobileMenuBtn.setAttribute('aria-expanded', 'false');
+    mobileMenuBtn.setAttribute('aria-label', 'メニューを開く');
+  };
+  if (mobileMenuBtn && mobileHeaderMenu) {
+    mobileMenuBtn.addEventListener('click', () => {
+      const nextOpen = mobileHeaderMenu.hidden;
+      mobileHeaderMenu.hidden = !nextOpen;
+      mobileMenuBtn.setAttribute('aria-expanded', String(nextOpen));
+      mobileMenuBtn.setAttribute('aria-label', nextOpen ? 'メニューを閉じる' : 'メニューを開く');
+    });
+    document.addEventListener('click', e => {
+      if (!mobileHeaderMenu.hidden && !e.target.closest('.site-header')) {
+        closeMobileMenu();
+      }
+    });
+  }
+  if (mobileOpenImportBtn) {
+    mobileOpenImportBtn.addEventListener('click', () => {
+      closeMobileMenu();
+      openModal();
+    });
+  }
+
   modal.addEventListener('click', e => {
     if (e.target === modal) closeModal();
   });
@@ -593,7 +561,7 @@ function bindEvents() {
     importTa.value = '';
     closeModal();
     renderDictMeta(dict, false);
-    renderMemoStats(state, dict);
+    renderMemoStats(dict);
     runSearchNow();
     showToast(`${added.toLocaleString()}語を辞書に追加し、保存しました`);
   });
@@ -604,7 +572,7 @@ function bindEvents() {
         dict.clearCustom();
         updateCustomModalStatus();
         renderDictMeta(dict, false);
-        renderMemoStats(state, dict);
+        renderMemoStats(dict);
         runSearchNow();
         showToast('自作語彙を消去しました');
       }
@@ -616,7 +584,7 @@ async function init() {
   loadState();
   document.getElementById('memoTextarea').value = state.memoText;
   syncControlStyles(state);
-  renderPinned(state, dict);
+  renderMemoStats(dict);
   bindEvents();
   renderLoadingState('書棚を開いています…（標準辞書 約4万語）');
 
@@ -628,7 +596,7 @@ async function init() {
     }
     isDictReady = true;
     renderDictMeta(dict, false);
-    renderMemoStats(state, dict);
+    renderMemoStats(dict);
     runSearchNow();
   } catch (err) {
     renderErrorState(err.message || '辞書の読み込みに失敗しました');
