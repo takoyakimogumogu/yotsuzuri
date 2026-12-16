@@ -153,7 +153,7 @@ function renderResultRowHtml(resEntry, opts) {
       <td class="meta-cell">${ORIGIN_LABEL[item.origin] || '和語'} / ${POS_LABEL[item.pos] || '他'}</td>
       <td class="action-cell">
         <div class="row-actions">
-          <button type="button" class="row-btn act-insert" data-surface="${escapeHtml(item.surface)}">挿入</button>
+          <button type="button" class="row-btn act-insert" data-surface="${escapeHtml(item.surface)}" aria-label="「${escapeHtml(item.surface)}」をメモへ入れる">メモへ</button>
         </div>
       </td>
     </tr>

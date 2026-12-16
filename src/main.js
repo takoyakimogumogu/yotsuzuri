@@ -93,7 +93,7 @@ function insertIntoMemo(word) {
   state.memoText = ta.value;
   saveState();
   renderMemoStats(dict);
-  showToast(`メモに「${word}」を挿入しました`);
+  showToast(`「${word}」をメモへ入れました`);
 }
 
 function runSearchNow() {
