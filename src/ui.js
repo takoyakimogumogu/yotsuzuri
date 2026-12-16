@@ -55,15 +55,21 @@ export function copyText(text, label) {
 }
 
 export function renderDictMeta(dict, isLoadingExt = false) {
-  const badge = document.getElementById('dictCountBadge');
-  if (!badge) return;
+  const badges = [
+    document.getElementById('dictCountBadge'),
+    document.getElementById('mobileDictCountBadge')
+  ].filter(Boolean);
+  if (badges.length === 0) return;
+
+  let text;
   if (isLoadingExt) {
-    badge.textContent = '拡張辞書を読み込み中…';
-    return;
+    text = '拡張辞書を読み込み中…';
+  } else {
+    const stats = dict.getStats();
+    const extNote = dict.extEnabled ? '（拡張含む）' : '';
+    text = `蔵書 ${stats.total.toLocaleString()}語${extNote}`;
   }
-  const stats = dict.getStats();
-  const extNote = dict.extEnabled ? '（拡張含む）' : '';
-  badge.textContent = `蔵書 ${stats.total.toLocaleString()}語${extNote}`;
+  badges.forEach(el => { el.textContent = text; });
 }
 
 export function renderLoadingState(message = '書棚を開いています…') {
@@ -102,7 +108,7 @@ export function renderWordAnalysis(info) {
   const bar = document.getElementById('wordAnalysisBar');
   if (!bar) return;
   if (!info.rawWord) {
-    bar.innerHTML = `<span>ことばを入れるか、響き（母音）を指定してください</span>`;
+    bar.innerHTML = '';
     return;
   }
   if (!info.queryPhon || info.queryPhon.moraCount === 0) {
@@ -299,9 +305,11 @@ export function renderPinned(state, dict) {
 
 export function countActiveDetailFilters(state) {
   let count = 0;
+  if (state.useManualVowel && state.vowelPattern.trim()) count++;
   if (state.moraFilters.size > 0) count++;
   if (state.posFilter !== 'all') count++;
   if (state.originFilter !== 'all') count++;
+  if (state.resultKeyword.trim()) count++;
   if (state.optSkipNQ) count++;
   if (!state.optLongVowel) count++;
   if (state.minMatch !== '2') count++;
@@ -327,7 +335,10 @@ export function syncControlStyles(state) {
 
   document.documentElement.classList.toggle('dark', state.darkMode);
   const themeBtn = document.getElementById('themeToggleBtn');
-  themeBtn.textContent = state.darkMode ? '昼の閲覧室' : '夜の書庫';
+  const themeLabel = document.getElementById('themeToggleLabel');
+  const nextThemeName = state.darkMode ? '昼の閲覧室' : '夜の書庫';
+  if (themeLabel) themeLabel.textContent = nextThemeName;
+  themeBtn.setAttribute('aria-label', `${nextThemeName}に切替`);
   themeBtn.setAttribute('aria-pressed', String(state.darkMode));
 
   const dock = document.getElementById('memoDock');
@@ -340,17 +351,19 @@ export function syncControlStyles(state) {
   const extToggle = document.getElementById('extDictToggle');
   if (extToggle) extToggle.checked = state.extDictEnabled;
 
-  // モバイル詳細絞り込みの開閉状態と適用件数
-  const filterDetails = document.getElementById('filterDetailsBody');
+  // モバイル詳細条件（母音パッド＋フィルタ群）の開閉状態と適用件数
+  const collapsible = document.getElementById('collapsibleControls');
   const filterToggleBtn = document.getElementById('mobileFilterToggle');
-  if (filterDetails && filterToggleBtn) {
-    filterDetails.classList.toggle('is-open', state.mobileFiltersOpen);
+  if (collapsible && filterToggleBtn) {
+    collapsible.classList.toggle('is-open', state.mobileFiltersOpen);
     filterToggleBtn.setAttribute('aria-expanded', String(state.mobileFiltersOpen));
     const activeCount = countActiveDetailFilters(state);
-    const countText = activeCount > 0 ? `（${activeCount}件適用中）` : '';
-    filterToggleBtn.textContent = state.mobileFiltersOpen
-      ? `詳細絞り込みを閉じる${countText} ▲`
-      : `詳細絞り込みを開く${countText} ▼`;
+    filterToggleBtn.classList.toggle('has-active', activeCount > 0);
+    if (state.mobileFiltersOpen) {
+      filterToggleBtn.textContent = '閉じる';
+    } else {
+      filterToggleBtn.textContent = activeCount > 0 ? `条件(${activeCount})` : '条件';
+    }
   }
 }
 

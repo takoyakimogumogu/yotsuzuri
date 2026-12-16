@@ -168,6 +168,7 @@ function bindEvents() {
   vowelInput.addEventListener('input', () => {
     state.useManualVowel = true;
     state.vowelPattern = vowelInput.value;
+    syncControlStyles(state);
     scheduleSearch(60);
   });
 
@@ -175,6 +176,7 @@ function bindEvents() {
     vowelInput.value = '';
     state.vowelPattern = '';
     state.useManualVowel = true;
+    syncControlStyles(state);
     runSearchNow();
     vowelInput.focus();
   });
@@ -182,6 +184,7 @@ function bindEvents() {
   if (keywordInput) {
     keywordInput.addEventListener('input', () => {
       state.resultKeyword = keywordInput.value;
+      syncControlStyles(state);
       scheduleSearch(80);
     });
   }
@@ -196,6 +199,7 @@ function bindEvents() {
       vowelInput.value += btn.dataset.v;
     }
     state.vowelPattern = vowelInput.value;
+    syncControlStyles(state);
     runSearchNow();
   });
 
@@ -394,6 +398,14 @@ function bindEvents() {
     renderMeaningModalHeader(activeMeaningEntry, isPinned);
   });
 
+  const meaningCopyBtn = document.getElementById('meaningCopyBtn');
+  if (meaningCopyBtn) {
+    meaningCopyBtn.addEventListener('click', () => {
+      if (!activeMeaningEntry) return;
+      copyText(activeMeaningEntry.surface);
+    });
+  }
+
   document.getElementById('meaningRequeryBtn').addEventListener('click', () => {
     if (!activeMeaningEntry) return;
     const surface = activeMeaningEntry.surface;
@@ -565,6 +577,36 @@ function bindEvents() {
   document.getElementById('openImportBtn').addEventListener('click', openModal);
   document.getElementById('closeImportBtn').addEventListener('click', closeModal);
   document.getElementById('cancelImportBtn').addEventListener('click', closeModal);
+
+  // モバイルヘッダーメニュー（蔵書数・辞書追加）
+  const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+  const mobileHeaderMenu = document.getElementById('mobileHeaderMenu');
+  const mobileOpenImportBtn = document.getElementById('mobileOpenImportBtn');
+  const closeMobileMenu = () => {
+    if (!mobileHeaderMenu || !mobileMenuBtn) return;
+    mobileHeaderMenu.hidden = true;
+    mobileMenuBtn.setAttribute('aria-expanded', 'false');
+    mobileMenuBtn.setAttribute('aria-label', 'メニューを開く');
+  };
+  if (mobileMenuBtn && mobileHeaderMenu) {
+    mobileMenuBtn.addEventListener('click', () => {
+      const nextOpen = mobileHeaderMenu.hidden;
+      mobileHeaderMenu.hidden = !nextOpen;
+      mobileMenuBtn.setAttribute('aria-expanded', String(nextOpen));
+      mobileMenuBtn.setAttribute('aria-label', nextOpen ? 'メニューを閉じる' : 'メニューを開く');
+    });
+    document.addEventListener('click', e => {
+      if (!mobileHeaderMenu.hidden && !e.target.closest('.site-header')) {
+        closeMobileMenu();
+      }
+    });
+  }
+  if (mobileOpenImportBtn) {
+    mobileOpenImportBtn.addEventListener('click', () => {
+      closeMobileMenu();
+      openModal();
+    });
+  }
   modal.addEventListener('click', e => {
     if (e.target === modal) closeModal();
   });
