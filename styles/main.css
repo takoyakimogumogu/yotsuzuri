@@ -64,7 +64,7 @@ html.dark {
 html, body {
   margin: 0;
   padding: 0;
-  overflow-x: hidden;
+  overflow-x: clip;
   background-color: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
@@ -797,48 +797,56 @@ html:not(.dark) .icon-sun {
   font-weight: 700;
 }
 
-.mora-jump-bar {
+.mora-tab-bar {
+  position: sticky;
+  top: 66px;
+  z-index: 20;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
-  padding-bottom: var(--space-2);
+  gap: 2px 6px;
+  padding: 6px 0 0;
   margin-bottom: var(--space-1);
+  background-color: var(--surface);
   border-bottom: 1px solid var(--divider);
 }
 
-.mora-jump-bar:empty {
+.mora-tab-bar:empty {
   display: none;
 }
 
-.jump-link {
+.mora-tab {
   display: inline-flex;
   align-items: baseline;
   gap: 4px;
-  min-height: 34px;
-  padding: 0 6px;
+  min-height: 38px;
+  padding: 0 10px;
   border: 0;
   border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
   background: transparent;
   color: var(--muted);
   font-family: inherit;
   font-size: var(--text-xs);
+  font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
+  transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
 }
 
-.jump-link:hover {
+.mora-tab:hover {
   color: var(--accent);
-  border-bottom-color: var(--accent);
+  background-color: var(--accent-tint);
 }
 
-.jump-link.is-same {
+.mora-tab[aria-pressed="true"] {
   color: var(--accent);
   font-weight: 700;
   border-bottom-color: var(--accent);
+  background-color: transparent;
 }
 
-.jump-count {
+.mora-tab-count {
   font-size: 0.75rem;
   opacity: 0.85;
 }
@@ -1025,23 +1033,24 @@ html:not(.dark) .icon-sun {
     font-weight: 600;
   }
 
-  .mora-jump-bar {
+  .mora-tab-bar {
+    top: 50px;
     flex-wrap: nowrap;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
-    gap: 6px;
-    padding: 2px 0 4px;
-    margin-bottom: 4px;
+    gap: 2px;
+    margin: 0 -12px 4px;
+    padding: 4px 12px 0;
   }
 
-  .mora-jump-bar::-webkit-scrollbar {
+  .mora-tab-bar::-webkit-scrollbar {
     display: none;
   }
 
-  .jump-link {
-    min-height: 36px;
-    padding: 0 6px;
+  .mora-tab {
+    min-height: 40px;
+    padding: 0 10px;
     font-size: 0.8125rem;
   }
 

@@ -17,6 +17,7 @@ import {
   renderMemoStats,
   renderSearchResults,
   renderWordAnalysis,
+  resolveActiveMora,
   showToast,
   syncControlStyles
 } from './ui.js';
@@ -33,7 +34,7 @@ const state = {
   optLongVowel: true,
   optSkipNQ: false,
   minMatch: '2',
-  moraFilters: new Set(),
+  selectedMora: null, // null = 自動（入力語と同音数）, 'all' = すべて, number = 指定音数
   posFilter: 'all',
   originFilter: 'all',
   sortOrder: 'score',
@@ -125,6 +126,7 @@ function bindEvents() {
   wordInput.addEventListener('input', () => {
     state.wordQuery = wordInput.value;
     state.useManualVowel = false;
+    state.selectedMora = null;
     scheduleSearch(60);
   });
 
@@ -132,6 +134,7 @@ function bindEvents() {
     wordInput.value = '';
     state.wordQuery = '';
     state.useManualVowel = false;
+    state.selectedMora = null;
     vowelInput.value = '';
     state.vowelPattern = '';
     syncControlStyles(state);
@@ -203,32 +206,6 @@ function bindEvents() {
     runSearchNow();
   });
 
-  document.getElementById('moraFilterGroup').addEventListener('click', e => {
-    const btn = e.target.closest('button[data-mora]');
-    if (!btn) return;
-    const val = btn.dataset.mora;
-    if (val === 'all') {
-      state.moraFilters.clear();
-    } else if (state.moraFilters.has(val)) {
-      state.moraFilters.delete(val);
-    } else {
-      state.moraFilters.add(val);
-    }
-    syncControlStyles(state);
-    runSearchNow();
-  });
-
-  document.getElementById('tankaPresetBtn').addEventListener('click', () => {
-    const isAlready57 = state.moraFilters.size === 2 && state.moraFilters.has('5') && state.moraFilters.has('7');
-    state.moraFilters.clear();
-    if (!isAlready57) {
-      state.moraFilters.add('5');
-      state.moraFilters.add('7');
-    }
-    syncControlStyles(state);
-    runSearchNow();
-  });
-
   document.getElementById('posFilter').addEventListener('change', e => {
     state.posFilter = e.target.value;
     syncControlStyles(state);
@@ -296,7 +273,7 @@ function bindEvents() {
     state.optLongVowel = true;
     state.optSkipNQ = false;
     state.minMatch = '2';
-    state.moraFilters.clear();
+    state.selectedMora = null;
     state.posFilter = 'all';
     state.originFilter = 'all';
     state.sortOrder = 'score';
@@ -315,13 +292,24 @@ function bindEvents() {
     showToast('絞り込み条件を初期化しました');
   });
 
-  // 音数クイックジャンプ
-  document.getElementById('moraJumpBar').addEventListener('click', e => {
-    const btn = e.target.closest('button[data-jump-mora]');
-    if (!btn) return;
-    const target = document.getElementById(`mora-group-${btn.dataset.jumpMora}`);
-    if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // 音数タブ切替（選んだ音数だけを表示、下にスクロールしていれば先頭へ戻す）
+  document.getElementById('moraTabBar').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-mora-tab]');
+    if (!btn || !lastSearchOut) return;
+    const val = btn.dataset.moraTab;
+    state.selectedMora = val === 'all' ? 'all' : Number(val);
+    groupLimits.clear();
+    renderSearchResults(lastSearchOut, state, groupLimits);
+
+    const resultsEl = document.getElementById('resultsContainer');
+    const tabBar = document.getElementById('moraTabBar');
+    if (resultsEl && tabBar) {
+      const tabBottom = tabBar.getBoundingClientRect().bottom;
+      const resultsTop = resultsEl.getBoundingClientRect().top;
+      if (resultsTop < tabBottom - 4) {
+        const targetY = window.scrollY + resultsTop - tabBottom - 4;
+        window.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' });
+      }
     }
   });
 
@@ -376,6 +364,7 @@ function bindEvents() {
     wordInput.value = surface;
     state.wordQuery = surface;
     state.useManualVowel = false;
+    state.selectedMora = null;
     runSearchNow();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
@@ -391,7 +380,8 @@ function bindEvents() {
     const moreBtn = e.target.closest('button[data-more-mora]');
     if (moreBtn && lastSearchOut) {
       const mora = Number(moreBtn.dataset.moreMora);
-      const defaultLimit = lastSearchOut.moraKeys.length === 1 ? 100 : 50;
+      const activeMora = resolveActiveMora(lastSearchOut, state);
+      const defaultLimit = activeMora === 'all' ? 40 : 80;
       const prevLimit = groupLimits.get(mora) || defaultLimit;
       const nextLimit = prevLimit + 60;
       groupLimits.set(mora, nextLimit);
@@ -428,6 +418,7 @@ function bindEvents() {
     wordInput.value = sel;
     state.wordQuery = sel;
     state.useManualVowel = false;
+    state.selectedMora = null;
     runSearchNow();
     if (window.innerWidth < 768) {
       state.dockOpen = false;

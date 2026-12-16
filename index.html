@@ -129,23 +129,6 @@
             </label>
           </div>
 
-          <div>
-            <div class="section-heading section-heading-tight">
-              <span class="field-label field-label-inline">音数で絞る <span class="field-hint">（複数選択可）</span></span>
-              <button id="tankaPresetBtn" type="button" class="btn btn-ghost btn-compact">五・七音で絞る</button>
-            </div>
-            <div id="moraFilterGroup" class="mora-bar" role="group" aria-label="音数絞り込み">
-              <button type="button" data-mora="all" class="mora-chip" aria-pressed="true">すべて</button>
-              <button type="button" data-mora="2" class="mora-chip tabular" aria-pressed="false">2音</button>
-              <button type="button" data-mora="3" class="mora-chip tabular" aria-pressed="false">3音</button>
-              <button type="button" data-mora="4" class="mora-chip tabular" aria-pressed="false">4音</button>
-              <button type="button" data-mora="5" class="mora-chip tabular" aria-pressed="false">5音</button>
-              <button type="button" data-mora="6" class="mora-chip tabular" aria-pressed="false">6音</button>
-              <button type="button" data-mora="7" class="mora-chip tabular" aria-pressed="false">7音</button>
-              <button type="button" data-mora="8+" class="mora-chip tabular" aria-pressed="false">8音以上</button>
-            </div>
-          </div>
-
           <div class="filter-row">
             <label for="posFilter" class="check-label">
               <span>品詞</span>
@@ -191,7 +174,7 @@
       <div class="results-header">
         <div id="resultSummary" class="result-summary tabular" aria-live="polite"></div>
       </div>
-      <nav id="moraJumpBar" class="mora-jump-bar" aria-label="音数見出しへ移動"></nav>
+      <div id="moraTabBar" class="mora-tab-bar" role="group" aria-label="音数で表示を切り替え"></div>
       <div id="resultsContainer"></div>
     </section>
 

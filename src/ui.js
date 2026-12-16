@@ -74,10 +74,10 @@ export function renderDictMeta(dict, isLoadingExt = false) {
 
 export function renderLoadingState(message = '書棚を開いています…') {
   const summaryEl = document.getElementById('resultSummary');
-  const jumpEl = document.getElementById('moraJumpBar');
+  const tabEl = document.getElementById('moraTabBar');
   const container = document.getElementById('resultsContainer');
   if (summaryEl) summaryEl.textContent = message;
-  if (jumpEl) jumpEl.innerHTML = '';
+  if (tabEl) tabEl.innerHTML = '';
   if (container) {
     container.innerHTML = `
       <div class="empty-state" role="status">
@@ -90,10 +90,10 @@ export function renderLoadingState(message = '書棚を開いています…') {
 
 export function renderErrorState(message) {
   const summaryEl = document.getElementById('resultSummary');
-  const jumpEl = document.getElementById('moraJumpBar');
+  const tabEl = document.getElementById('moraTabBar');
   const container = document.getElementById('resultsContainer');
   if (summaryEl) summaryEl.textContent = '辞書を読み込めませんでした';
-  if (jumpEl) jumpEl.innerHTML = '';
+  if (tabEl) tabEl.innerHTML = '';
   if (container) {
     container.innerHTML = `
       <div class="empty-state is-error" role="alert">
@@ -160,10 +160,22 @@ function renderResultRowHtml(resEntry, opts) {
   `;
 }
 
+export function resolveActiveMora(searchOut, state) {
+  const { groups, targetMora } = searchOut;
+  if (state.selectedMora === 'all') return 'all';
+  if (typeof state.selectedMora === 'number' && groups.has(state.selectedMora)) {
+    return state.selectedMora;
+  }
+  if (targetMora && groups.has(targetMora)) {
+    return targetMora;
+  }
+  return 'all';
+}
+
 export function renderSearchResults(searchOut, state, groupLimits) {
   const { info, results, groups, moraKeys, targetMora, opts } = searchOut;
   const summaryEl = document.getElementById('resultSummary');
-  const jumpEl = document.getElementById('moraJumpBar');
+  const tabEl = document.getElementById('moraTabBar');
   const container = document.getElementById('resultsContainer');
 
   const patDisplay = info.activePatternStr ? `響き「${info.activePatternStr}」の候補` : '蔵書一覧';
@@ -171,7 +183,7 @@ export function renderSearchResults(searchOut, state, groupLimits) {
   summaryEl.textContent = `${patDisplay}${kwNote}：${results.length.toLocaleString()}件`;
 
   if (results.length === 0) {
-    jumpEl.innerHTML = '';
+    tabEl.innerHTML = '';
     const hint = state.resultKeyword.trim()
       ? '結果内の文字絞り込みを消去するか、一致する音数を「2音以上」に下げてみてください。'
       : '一致する音数を「2音以上」に下げるか、「ん・っ無視」「おう≒おお」「拡張辞書」を有効にして探してみてください。';
@@ -184,27 +196,27 @@ export function renderSearchResults(searchOut, state, groupLimits) {
     return;
   }
 
-  // 音数クイックジャンプ（2グループ以上ある場合のみ表示）
-  if (moraKeys.length >= 2) {
-    jumpEl.innerHTML = moraKeys.map(mora => {
-      const count = groups.get(mora).length;
-      const isSame = targetMora === mora;
-      return `<button type="button" class="jump-link tabular ${isSame ? 'is-same' : ''}" data-jump-mora="${mora}">${mora}音 <span class="jump-count">${count.toLocaleString()}</span></button>`;
-    }).join('');
-  } else {
-    jumpEl.innerHTML = '';
-  }
+  const activeMora = resolveActiveMora(searchOut, state);
 
-  const defaultLimit = moraKeys.length === 1 ? 100 : 50;
+  // 音数切替タブ（すべて ＋ 各音数）
+  const allTabHtml = `<button type="button" class="mora-tab tabular" data-mora-tab="all" aria-pressed="${activeMora === 'all' ? 'true' : 'false'}">すべて <span class="mora-tab-count">${results.length.toLocaleString()}</span></button>`;
+  const moraTabsHtml = moraKeys.map(mora => {
+    const count = groups.get(mora).length;
+    const isActive = activeMora === mora;
+    return `<button type="button" class="mora-tab tabular" data-mora-tab="${mora}" aria-pressed="${isActive ? 'true' : 'false'}">${mora}音 <span class="mora-tab-count">${count.toLocaleString()}</span></button>`;
+  }).join('');
+  tabEl.innerHTML = allTabHtml + moraTabsHtml;
 
-  container.innerHTML = moraKeys.map(mora => {
+  const visibleMoraKeys = activeMora === 'all' ? moraKeys : [activeMora];
+  const defaultLimit = visibleMoraKeys.length === 1 ? 80 : 40;
+
+  container.innerHTML = visibleMoraKeys.map(mora => {
     const list = groups.get(mora);
     const limit = groupLimits.get(mora) || defaultLimit;
     const visibleList = list.slice(0, limit);
     const remaining = list.length - visibleList.length;
 
     const isSameMora = targetMora === mora;
-    const tankaNote = (mora === 5 || mora === 7) ? '・五七音' : '';
     const sameNote = isSameMora ? ' — 入力語と同じ音数' : '';
 
     const rowsHtml = visibleList.map(r => renderResultRowHtml(r, opts)).join('');
@@ -220,7 +232,7 @@ export function renderSearchResults(searchOut, state, groupLimits) {
       <div class="mora-group" id="mora-group-${mora}" data-mora-group="${mora}">
         <h2 class="mora-group-heading tabular ${isSameMora ? 'is-same' : ''}">
           <span>${mora}音${sameNote}</span>
-          <span class="mora-group-sub">${list.length.toLocaleString()}語${tankaNote}</span>
+          <span class="mora-group-sub">${list.length.toLocaleString()}語</span>
         </h2>
         <div class="table-wrap">
           <table class="dict-table">
@@ -283,7 +295,6 @@ export function renderMemoStats(dict) {
 export function countActiveDetailFilters(state) {
   let count = 0;
   if (state.useManualVowel && state.vowelPattern.trim()) count++;
-  if (state.moraFilters.size > 0) count++;
   if (state.posFilter !== 'all') count++;
   if (state.originFilter !== 'all') count++;
   if (state.resultKeyword.trim()) count++;
@@ -297,12 +308,6 @@ export function countActiveDetailFilters(state) {
 export function syncControlStyles(state) {
   document.querySelectorAll('#matchModeGroup button').forEach(btn => {
     btn.setAttribute('aria-pressed', String(btn.dataset.mode === state.matchMode));
-  });
-
-  document.querySelectorAll('.mora-chip').forEach(btn => {
-    const val = btn.dataset.mora;
-    const active = val === 'all' ? state.moraFilters.size === 0 : state.moraFilters.has(val);
-    btn.setAttribute('aria-pressed', String(active));
   });
 
   const ta = document.getElementById('memoTextarea');
