@@ -168,8 +168,15 @@ html, body {
   font-size: 1.375rem;
   font-weight: 600;
   line-height: 1.25;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   white-space: nowrap;
+}
+
+.brand-title-sub {
+  font-size: 0.78em;
+  font-weight: 500;
+  color: var(--muted);
+  letter-spacing: 0.04em;
 }
 
 .brand-sub {
@@ -224,7 +231,7 @@ html:not(.dark) .icon-sun {
     min-height: 50px;
   }
   .brand h1 {
-    font-size: 1.1875rem;
+    font-size: 1.0625rem;
   }
   .header-actions {
     gap: 6px;
