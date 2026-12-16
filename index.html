@@ -144,7 +144,8 @@
             <label for="sortOrder" class="check-label">
               <span>並び順</span>
               <select id="sortOrder" class="select-input">
-                <option value="score">響きの近さ順</option>
+                <option value="score">響きの近さ順（頻出優先）</option>
+                <option value="freq">よく使う順</option>
                 <option value="mora">音数順</option>
                 <option value="kana">五十音順</option>
               </select>
@@ -233,6 +234,27 @@
       <div class="modal-actions">
         <button id="cancelImportBtn" type="button" class="btn">キャンセル</button>
         <button id="confirmImportBtn" type="button" class="btn btn-primary">辞書に追加する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Word Meaning Modal -->
+  <div id="meaningModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="meaningModalTitle">
+    <div class="modal-dialog meaning-dialog">
+      <div class="modal-header meaning-header">
+        <div class="meaning-title-group">
+          <h2 id="meaningModalTitle" class="meaning-surface"></h2>
+          <p id="meaningModalReading" class="meaning-reading"></p>
+          <p id="meaningModalMeta" class="meaning-meta tabular"></p>
+        </div>
+        <button id="closeMeaningBtn" type="button" class="btn btn-compact">閉じる</button>
+      </div>
+      <div id="meaningModalBody" class="meaning-body" aria-live="polite"></div>
+      <div id="meaningExternalLinks" class="meaning-ext-links"></div>
+      <div class="modal-actions meaning-actions">
+        <button id="meaningInsertBtn" type="button" class="btn btn-primary">メモに挿入</button>
+        <button id="meaningPinBtn" type="button" class="btn" aria-pressed="false">控える</button>
+        <button id="meaningRequeryBtn" type="button" class="btn">この語で韻を探す</button>
       </div>
     </div>
   </div>

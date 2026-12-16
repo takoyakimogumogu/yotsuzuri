@@ -7,7 +7,7 @@ import { analyzeReading, KANA_VOWEL_MAP, normalizeVowelSeq, toHiragana } from '.
 const IDB_NAME = 'yotsuzuri_dict_cache';
 const IDB_STORE = 'tsv_files';
 const IDB_VERSION = 1;
-const DICT_CACHE_VERSION = '2026-12-v1';
+const DICT_CACHE_VERSION = '2026-12-v2-freq';
 const CUSTOM_DICT_KEY = 'yotsuzuri_custom_dict_v1';
 
 // IndexedDB helper (gracefully falls back to fetch if unavailable)
@@ -77,7 +77,7 @@ async function fetchTsvWithCache(url, cacheKey) {
  * メモリ節約と高速検索のため、正規化母音列はオンデマンドキャッシュしつつ
  * 基本の4パターンを軽量に保持する。
  */
-function createEntry(surface, reading, pos, origin, layer, rank) {
+function createEntry(surface, reading, pos, origin, layer, rank, freq = 0) {
   const phon = analyzeReading(reading);
   if (phon.moraCount === 0) return null;
 
@@ -91,7 +91,8 @@ function createEntry(surface, reading, pos, origin, layer, rank) {
     pos,
     origin,
     layer, // 'core' | 'ext' | 'custom'
-    rank,  // 頻出度順（小さいほど定番・頻出語）
+    rank,  // 登録順
+    freq,  // 日常頻出度 (0-99, wordfreq Zipf * 10)
     moraCount: phon.moraCount,
     vowelStr: phon.vowelStr,
     normL,
@@ -139,8 +140,12 @@ export class DictionaryStore {
 
       const pos = (parts[2] || 'n').trim() || 'n';
       const origin = (parts[3] || (/[ァ-ヶー]/.test(surface) ? 'g' : 'w')).trim() || 'w';
+      const parsedFreq = parts[4] !== undefined && parts[4].trim() !== ''
+        ? Number(parts[4].trim())
+        : (layer === 'custom' ? 45 : 20);
+      const freq = Number.isFinite(parsedFreq) ? Math.max(0, Math.min(99, parsedFreq)) : 20;
 
-      const entry = createEntry(surface, reading, pos, origin, layer, rank++);
+      const entry = createEntry(surface, reading, pos, origin, layer, rank++, freq);
       if (!entry) continue;
 
       seen.add(key);

@@ -3,6 +3,7 @@
 // =========================================================================
 
 import { DictionaryStore } from './dictionary.js';
+import { buildExternalDictLinks, lookupMeaning } from './meaning.js';
 import { executeSearch } from './search.js';
 import {
   appendMoreRowsForMora,
@@ -10,6 +11,9 @@ import {
   renderDictMeta,
   renderErrorState,
   renderLoadingState,
+  renderMeaningModalHeader,
+  renderMeaningModalLoading,
+  renderMeaningModalResult,
   renderMemoStats,
   renderPinned,
   renderSearchResults,
@@ -343,8 +347,72 @@ function bindEvents() {
     }
   });
 
-  // 結果テーブル内の操作（挿入・控える・複写・検索・さらに表示）
+  // 結果テーブル内の操作（単語タップで意味表示・挿入・控える・複写・検索・さらに表示）
+  let activeMeaningEntry = null;
+  let meaningReqSeq = 0;
+  const meaningModal = document.getElementById('meaningModal');
+
+  const closeMeaningModal = () => {
+    meaningModal.classList.remove('is-open');
+    activeMeaningEntry = null;
+  };
+
+  const openMeaningModal = async entry => {
+    if (!entry) return;
+    activeMeaningEntry = entry;
+    const reqId = ++meaningReqSeq;
+    const isPinned = state.pinned.some(p => p.id === entry.id);
+    const extLinks = buildExternalDictLinks(entry.surface);
+
+    renderMeaningModalHeader(entry, isPinned);
+    renderMeaningModalLoading(extLinks);
+    meaningModal.classList.add('is-open');
+    document.getElementById('closeMeaningBtn').focus();
+
+    const result = await lookupMeaning(entry.surface, entry.reading);
+    if (reqId !== meaningReqSeq || !meaningModal.classList.contains('is-open')) return;
+    renderMeaningModalResult(result, extLinks);
+  };
+
+  document.getElementById('closeMeaningBtn').addEventListener('click', closeMeaningModal);
+  meaningModal.addEventListener('click', e => {
+    if (e.target === meaningModal) closeMeaningModal();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && meaningModal.classList.contains('is-open')) closeMeaningModal();
+  });
+
+  document.getElementById('meaningInsertBtn').addEventListener('click', () => {
+    if (!activeMeaningEntry) return;
+    insertIntoMemo(activeMeaningEntry.surface);
+  });
+
+  document.getElementById('meaningPinBtn').addEventListener('click', () => {
+    if (!activeMeaningEntry) return;
+    togglePin(activeMeaningEntry.id);
+    const isPinned = state.pinned.some(p => p.id === activeMeaningEntry.id);
+    renderMeaningModalHeader(activeMeaningEntry, isPinned);
+  });
+
+  document.getElementById('meaningRequeryBtn').addEventListener('click', () => {
+    if (!activeMeaningEntry) return;
+    const surface = activeMeaningEntry.surface;
+    closeMeaningModal();
+    wordInput.value = surface;
+    state.wordQuery = surface;
+    state.useManualVowel = false;
+    runSearchNow();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
   document.getElementById('resultsContainer').addEventListener('click', e => {
+    const wordTrigger = e.target.closest('button.word-trigger');
+    if (wordTrigger) {
+      const entry = dict.getById(wordTrigger.dataset.meaningId);
+      openMeaningModal(entry);
+      return;
+    }
+
     const moreBtn = e.target.closest('button[data-more-mora]');
     if (moreBtn && lastSearchOut) {
       const mora = Number(moreBtn.dataset.moreMora);
@@ -550,7 +618,7 @@ async function init() {
   syncControlStyles(state);
   renderPinned(state, dict);
   bindEvents();
-  renderLoadingState('書棚を開いています…（標準辞書 5万語）');
+  renderLoadingState('書棚を開いています…（標準辞書 約4万語）');
 
   try {
     await dict.loadCore();

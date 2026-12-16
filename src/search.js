@@ -96,20 +96,19 @@ export function executeSearch(state, dict) {
       if (!m) continue;
 
       let score = m.matchedLen * 100;
-      if (qMoraCount > 0 && item.moraCount === qMoraCount) score += 35;
-      if (m.matchedLen === item.moraCount) score += 20;
+      // 日常頻出度 (0-99) をしっかり反映し、よく使う言葉が上位に来るようにする
+      score += item.freq * 1.8;
+      if (qMoraCount > 0 && item.moraCount === qMoraCount) score += 28;
+      if (m.matchedLen === item.moraCount) score += 16;
       if (qFams) {
-        if (matchMode === 'end' && qLastFam && item.lastFamily === qLastFam) score += 12;
-        else if (matchMode === 'start' && qFirstFam && item.firstFamily === qFirstFam) score += 12;
+        if (matchMode === 'end' && qLastFam && item.lastFamily === qLastFam) score += 10;
+        else if (matchMode === 'start' && qFirstFam && item.firstFamily === qFirstFam) score += 10;
       }
-      // 厳選語彙・カスタム語彙・高頻度語をわずかに優遇して自然な候補を上へ
-      if (item.layer === 'custom') score += 8;
-      else if (item.rank < 750) score += 6;
-      else if (item.rank < 12000) score += 3;
+      if (item.layer === 'custom') score += 15;
 
       // 入力語そのものは少し後ろへ
       if (info.rawWord && (item.surface === info.rawWord || item.reading === info.queryReading)) {
-        score -= 60;
+        score -= 80;
       }
 
       results.push({
@@ -120,7 +119,7 @@ export function executeSearch(state, dict) {
         matchLen: m.length
       });
     } else {
-      const baseScore = item.layer === 'custom' ? 20 : (item.rank < 750 ? 15 : 10);
+      const baseScore = item.freq * 2 + (item.layer === 'custom' ? 20 : 0);
       results.push({
         item,
         score: baseScore,
@@ -133,11 +132,28 @@ export function executeSearch(state, dict) {
 
   // 並び替え
   if (state.sortOrder === 'score') {
-    results.sort((a, b) => b.score - a.score || a.item.rank - b.item.rank || a.item.reading.localeCompare(b.item.reading, 'ja'));
+    results.sort((a, b) =>
+      b.score - a.score ||
+      b.item.freq - a.item.freq ||
+      a.item.reading.localeCompare(b.item.reading, 'ja')
+    );
+  } else if (state.sortOrder === 'freq') {
+    results.sort((a, b) =>
+      b.item.freq - a.item.freq ||
+      b.score - a.score ||
+      a.item.reading.localeCompare(b.item.reading, 'ja')
+    );
   } else if (state.sortOrder === 'mora') {
-    results.sort((a, b) => a.item.moraCount - b.item.moraCount || b.score - a.score || a.item.rank - b.item.rank);
+    results.sort((a, b) =>
+      a.item.moraCount - b.item.moraCount ||
+      b.item.freq - a.item.freq ||
+      b.score - a.score
+    );
   } else {
-    results.sort((a, b) => a.item.reading.localeCompare(b.item.reading, 'ja') || a.item.rank - b.item.rank);
+    results.sort((a, b) =>
+      a.item.reading.localeCompare(b.item.reading, 'ja') ||
+      b.item.freq - a.item.freq
+    );
   }
 
   // 音数ごとにグルーピング

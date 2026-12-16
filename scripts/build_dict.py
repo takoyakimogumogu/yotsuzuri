@@ -2,23 +2,25 @@
 """
 夜綴り（よつづり）用 辞書ビルドスクリプト
 
-SudachiDict (small_lex.zip, Apache License 2.0) と厳選語彙 (data/curated-dict.tsv) から、
-以下の 2 層 TSV 辞書を生成します。
-  - data/dict-core.tsv : 標準辞書（日常・文芸コア 約50,000語）
-  - data/dict-ext.tsv  : 拡張辞書（さらに約70,000語、合計約120,000語）
+SudachiDict (small_lex.zip, Apache License 2.0)、wordfreq 日本語頻度データ
+(large_ja.msgpack.gz, MIT / CC-BY-SA 4.0)、厳選語彙 (data/curated-dict.tsv) から、
+日常頻出度付き・誤読/連濁除去済みの 2 層 TSV 辞書を生成します。
+  - data/dict-core.tsv : 標準辞書（日常・文芸コア、頻出語中心 約40,000語）
+  - data/dict-ext.tsv  : 拡張辞書（追加語彙・専門語・固有名詞 約50,000語）
 
-形式: 表記\t読み(ひらがな)\t品詞(n/v/a/adv)\t語種(w/k/g)
+形式: 表記\t読み(ひらがな)\t品詞(n/v/a/adv)\t語種(w/k/g)\t頻出度(0-99)
 
 使い方:
   python3 scripts/build_dict.py
-  python3 scripts/build_dict.py --zip /tmp/sudachi/small_lex.zip
 """
 
 import argparse
 import csv
+import gzip
 import io
 import os
 import re
+import struct
 import sys
 import urllib.request
 import zipfile
@@ -27,6 +29,9 @@ from pathlib import Path
 DEFAULT_SUDACHI_URL = (
     "https://d2ej7fkh96fzlu.cloudfront.net/sudachidict-raw/20241021/small_lex.zip"
 )
+DEFAULT_WORDFREQ_URL = (
+    "https://raw.githubusercontent.com/rspeer/wordfreq/master/wordfreq/data/large_ja.msgpack.gz"
+)
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "data"
@@ -34,7 +39,6 @@ CURATED_PATH = DATA_DIR / "curated-dict.tsv"
 CORE_OUT = DATA_DIR / "dict-core.tsv"
 EXT_OUT = DATA_DIR / "dict-ext.tsv"
 
-# 日本語の語彙として自然な文字種のみ許可（記号・英数字・空白を除外）
 VALID_SURFACE_RE = re.compile(r"^[ぁ-ゖァ-ヺー々〆〇一-龥]+$")
 VALID_READING_RE = re.compile(r"^[ぁ-ゖー]+$")
 KATAKANA_ONLY_RE = re.compile(r"^[ァ-ヺー]+$")
@@ -43,8 +47,21 @@ KANJI_ONLY_RE = re.compile(r"^[々〆〇一-龥]+$")
 HAS_HIRAGANA_RE = re.compile(r"[ぁ-ゖ]")
 HAS_KATAKANA_RE = re.compile(r"[ァ-ヺ]")
 HAS_KANJI_RE = re.compile(r"[一-龥]")
+TRAILING_HIRA_RE = re.compile(r"([ぁ-ゖ]+)$")
 
 SMALL_YOON = set("ゃゅょぁぃぅぇぉゎ")
+
+# 連濁・半濁音化マッピング（清音 -> 濁音/半濁音）
+RENDAKU_MAP = {
+    "か": ("が",), "き": ("ぎ",), "く": ("ぐ",), "け": ("げ",), "こ": ("ご",),
+    "さ": ("ざ",), "し": ("じ",), "す": ("ず",), "せ": ("ぜ",), "そ": ("ぞ",),
+    "た": ("だ",), "ち": ("ぢ", "じ"), "つ": ("づ", "ず"), "て": ("で",), "と": ("ど",),
+    "は": ("ば", "ぱ"), "ひ": ("び", "ぴ"), "ふ": ("ぶ", "ぷ"), "へ": ("べ", "ぺ"), "ほ": ("ぼ", "ぽ"),
+}
+DAKUON_TO_SEION: dict[str, list[str]] = {}
+for seion, dakuons in RENDAKU_MAP.items():
+    for d in dakuons:
+        DAKUON_TO_SEION.setdefault(d, []).append(seion)
 
 
 def kata_to_hira(text: str) -> str:
@@ -72,34 +89,92 @@ def count_morae(hira: str) -> int:
     return count
 
 
+def unpack_msgpack(buf: bytes):
+    """wordfreq の cB msgpack を Python 標準ライブラリのみで展開する。"""
+    pos = 0
+
+    def read():
+        nonlocal pos
+        b = buf[pos]
+        pos += 1
+        if b <= 0x7F:
+            return b
+        if b >= 0xE0:
+            return b - 256
+        if 0x80 <= b <= 0x8F:
+            n = b & 0x0F
+            return {read(): read() for _ in range(n)}
+        if 0x90 <= b <= 0x9F:
+            n = b & 0x0F
+            return [read() for _ in range(n)]
+        if 0xA0 <= b <= 0xBF:
+            n = b & 0x1F
+            s = buf[pos : pos + n].decode("utf-8")
+            pos += n
+            return s
+        if b == 0xD9:
+            n = buf[pos]
+            pos += 1
+            s = buf[pos : pos + n].decode("utf-8")
+            pos += n
+            return s
+        if b == 0xDA:
+            n = struct.unpack(">H", buf[pos : pos + 2])[0]
+            pos += 2
+            s = buf[pos : pos + n].decode("utf-8")
+            pos += n
+            return s
+        if b == 0xDC:
+            n = struct.unpack(">H", buf[pos : pos + 2])[0]
+            pos += 2
+            return [read() for _ in range(n)]
+        if b == 0xDD:
+            n = struct.unpack(">I", buf[pos : pos + 4])[0]
+            pos += 4
+            return [read() for _ in range(n)]
+        raise ValueError(f"Unsupported msgpack byte: {hex(b)} at {pos - 1}")
+
+    return read()
+
+
+def load_wordfreq(path: Path, url: str) -> dict[str, float]:
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        print(f"Downloading wordfreq Japanese data from {url} ...", file=sys.stderr)
+        urllib.request.urlretrieve(url, path)
+    raw = gzip.decompress(path.read_bytes())
+    cblist = unpack_msgpack(raw)
+    freq: dict[str, float] = {}
+    for idx, words in enumerate(cblist[1:]):
+        zipf = round(9.0 - idx / 100.0, 2)
+        for w in words:
+            if w not in freq:
+                freq[w] = zipf
+    return freq
+
+
+def zipf_to_score(zipf: float) -> int:
+    """Zipf (0.0 ~ 8.0) を 0 ~ 99 の整数頻出度スコアに変換。"""
+    if zipf <= 0:
+        return 0
+    return max(1, min(99, int(round(zipf * 10))))
+
+
 def guess_origin(surface: str, reading: str, pos: str) -> str:
-    """表記と品詞から語種 (w: 和語 / k: 漢語 / g: 外来語) を推定する。"""
     if KATAKANA_ONLY_RE.match(surface):
-        # 2音以上のカタカナ語は基本外来語（ただし動植物の和名等もあるが概ね外来語）
         return "g"
     if HAS_KATAKANA_RE.search(surface) and not HAS_KANJI_RE.search(surface):
         return "g"
     if pos in ("v", "a", "adv") and HAS_HIRAGANA_RE.search(surface):
-        # 動詞・形容詞・副詞でひらがなを含むものは和語が多い
-        if KANJI_ONLY_RE.match(surface):
-            return "k"
         return "w"
     if HIRAGANA_ONLY_RE.match(surface):
         return "w"
     if KANJI_ONLY_RE.match(surface):
-        if len(surface) >= 2:
-            # 2文字以上の漢字熟語は漢語が多い
-            return "k"
-        # 1文字漢字は訓読み（和語）が多いが、音読み的特徴があれば漢語
-        if len(reading) == 2 and (reading.endswith(("ん", "う", "い", "く", "き", "つ", "ち"))):
-            return "w"
-        return "w"
-    # 漢字＋ひらがな（送り仮名あり）は和語
+        return "k" if len(surface) >= 2 else "w"
     return "w"
 
 
 def map_pos(pos1: str, pos2: str, conj_form: str) -> str | None:
-    """SudachiDict の品詞を n / v / a / adv にマッピング。対象外は None。"""
     if pos1 == "名詞":
         if pos2 == "普通名詞":
             return "n"
@@ -107,13 +182,9 @@ def map_pos(pos1: str, pos2: str, conj_form: str) -> str | None:
             return "n_proper"
         return None
     if pos1 == "動詞" and pos2 == "一般":
-        if conj_form == "終止形-一般":
-            return "v"
-        return None
+        return "v" if conj_form == "終止形-一般" else None
     if pos1 == "形容詞" and pos2 == "一般":
-        if conj_form == "終止形-一般":
-            return "a"
-        return None
+        return "a" if conj_form == "終止形-一般" else None
     if pos1 == "形状詞" and pos2 == "一般":
         return "a"
     if pos1 == "副詞":
@@ -121,7 +192,86 @@ def map_pos(pos1: str, pos2: str, conj_form: str) -> str | None:
     return None
 
 
-def load_curated(path: Path) -> list[tuple[str, str, str, str]]:
+def is_reading_plausible(surface: str, reading: str) -> bool:
+    """表記と読みの整合性をチェックし、怪しい読み・異表記を弾く。"""
+    # 末尾が促音「っ」で終わる不完全な語（例: 「だっ」）を除外
+    if reading.endswith("っ") or surface.endswith("っ"):
+        return False
+    if HIRAGANA_ONLY_RE.match(surface):
+        return surface == reading
+    if KATAKANA_ONLY_RE.match(surface):
+        return kata_to_hira(surface) == reading
+    # 送り仮名（表記末尾のひらがな）が読みの末尾と一致すること
+    m = TRAILING_HIRA_RE.search(surface)
+    if m and not reading.endswith(m.group(1)):
+        return False
+    # 漢字1文字に対して読みが長すぎる（6音以上）熟字訓・当て字を除外
+    if KANJI_ONLY_RE.match(surface) and len(surface) == 1 and count_morae(reading) >= 6:
+        return False
+    return True
+
+
+def filter_readings_per_surface(
+    records: list[tuple[int, str, str, str, str, bool]],
+    wordfreq: dict[str, float],
+    curated_readings_by_surface: dict[str, set[str]],
+) -> list[tuple[int, str, str, str, str, bool, float]]:
+    """
+    同一表記の複数読みから、複合語後部用の連濁読み（そら->ぞら, ほし->ぼし 等）や
+    方言・訛り（さむい->さみい, ゆるい->ゆりい 等）を除去し、自然な標準読みだけを残す。
+    """
+    by_surface: dict[str, list[tuple[int, str, str, str, str, bool]]] = {}
+    for rec in records:
+        by_surface.setdefault(rec[1], []).append(rec)
+
+    cleaned: list[tuple[int, str, str, str, str, bool, float]] = []
+    for surface, group in by_surface.items():
+        # 読み単体の wordfreq 頻度と Sudachi コストを組み合わせて自然な標準読みを先頭へ
+        group.sort(key=lambda x: (-round(wordfreq.get(x[2], 0.0), 1), x[0]))
+        readings_set = {r[2] for r in group} | curated_readings_by_surface.get(surface, set())
+        best_cost = min(r[0] for r in group)
+        best_reading_zipf = max(wordfreq.get(r[2], 0.0) for r in group)
+        surface_zipf = wordfreq.get(surface, 0.0)
+
+        kept = []
+        for rec in group:
+            cost, surf, reading, pos, origin, is_proper = rec
+
+            # 1. 連濁読みの除外: 語頭1文字を清音に戻した読みが同じ表記（厳選辞書含む）に存在するなら連濁形
+            if len(reading) >= 2 and reading[0] in DAKUON_TO_SEION:
+                is_rendaku = any(
+                    (seion + reading[1:]) in readings_set
+                    for seion in DAKUON_TO_SEION[reading[0]]
+                )
+                if is_rendaku:
+                    continue
+
+            reading_zipf = wordfreq.get(reading, 0.0)
+
+            # 2. 2つ目以降の読み（異読・訛り・難読）は厳格に絞る
+            if len(kept) >= 1 or surface in curated_readings_by_surface:
+                if best_reading_zipf >= 2.2 and (best_reading_zipf - reading_zipf) >= 0.8:
+                    continue
+                if cost - best_cost > 900:
+                    continue
+                if reading_zipf < 2.8:
+                    continue
+                if len(kept) >= 2:
+                    continue
+
+            # このエントリの頻出度（2つ目の異読は読み単体の頻度を上限にする）
+            if len(kept) == 0 and surface not in curated_readings_by_surface:
+                eff_zipf = surface_zipf if surface_zipf > 0 else round(reading_zipf * 0.75, 2)
+            else:
+                eff_zipf = round(min(surface_zipf, reading_zipf), 2)
+
+            kept.append((cost, surf, reading, pos, origin, is_proper, eff_zipf))
+
+        cleaned.extend(kept)
+    return cleaned
+
+
+def load_curated(path: Path, wordfreq: dict[str, float]) -> list[tuple[str, str, str, str, int]]:
     entries = []
     if not path.exists():
         return entries
@@ -142,7 +292,8 @@ def load_curated(path: Path) -> list[tuple[str, str, str, str]]:
                 else guess_origin(surface, reading, pos)
             )
             if surface and reading:
-                entries.append((surface, reading, pos, origin))
+                z = max(wordfreq.get(surface, 0.0), wordfreq.get(reading, 0.0) * 0.85, 3.0)
+                entries.append((surface, reading, pos, origin, zipf_to_score(z)))
     return entries
 
 
@@ -155,55 +306,76 @@ def ensure_zip(zip_path: Path, url: str) -> Path:
     return zip_path
 
 
-def write_tsv(path: Path, header_comment: str, entries: list[tuple[str, str, str, str]]) -> None:
+def write_tsv(
+    path: Path,
+    header_comment: str,
+    entries: list[tuple[str, str, str, str, int]],
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="\n") as f:
         f.write(f"# {header_comment}\n")
-        f.write("# 表記\t読み\t品詞(n/v/a/adv)\t語種(w/k/g)\n")
-        for surface, reading, pos, origin in entries:
-            f.write(f"{surface}\t{reading}\t{pos}\t{origin}\n")
+        f.write("# 表記\t読み\t品詞(n/v/a/adv)\t語種(w/k/g)\t頻出度(0-99)\n")
+        for surface, reading, pos, origin, freq_score in entries:
+            f.write(f"{surface}\t{reading}\t{pos}\t{origin}\t{freq_score}\n")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build yotsuzuri dictionaries from SudachiDict.")
+    parser = argparse.ArgumentParser(
+        description="Build yotsuzuri dictionaries with wordfreq Zipf scores and clean readings."
+    )
     parser.add_argument(
         "--zip",
         type=Path,
         default=Path("/tmp/sudachi/small_lex.zip"),
         help="Path to SudachiDict small_lex.zip",
     )
-    parser.add_argument("--url", default=DEFAULT_SUDACHI_URL, help="Download URL if zip missing")
-    parser.add_argument("--core-limit", type=int, default=50000, help="Target entries for dict-core.tsv")
-    parser.add_argument("--ext-limit", type=int, default=50000, help="Target entries for dict-ext.tsv")
+    parser.add_argument(
+        "--wordfreq",
+        type=Path,
+        default=Path("/tmp/dict_src/large_ja.msgpack.gz"),
+        help="Path to wordfreq large_ja.msgpack.gz",
+    )
+    parser.add_argument("--url", default=DEFAULT_SUDACHI_URL)
+    parser.add_argument("--wordfreq-url", default=DEFAULT_WORDFREQ_URL)
+    parser.add_argument("--core-limit", type=int, default=40000)
+    parser.add_argument("--ext-limit", type=int, default=50000)
     args = parser.parse_args()
 
     zip_path = ensure_zip(args.zip, args.url)
-    curated = load_curated(CURATED_PATH)
-    print(f"Loaded {len(curated)} curated entries.", file=sys.stderr)
+    wordfreq = load_wordfreq(args.wordfreq, args.wordfreq_url)
+    print(f"Loaded {len(wordfreq):,} wordfreq Japanese entries.", file=sys.stderr)
 
-    # (surface, reading) -> best (cost, pos, origin, is_proper)
+    curated = load_curated(CURATED_PATH, wordfreq)
+    curated_keys = {(s, r) for s, r, _, _, _ in curated}
+    curated_readings_by_surface: dict[str, set[str]] = {}
+    for s, r, _, _, _ in curated:
+        curated_readings_by_surface.setdefault(s, set()).add(r)
+    print(f"Loaded {len(curated):,} curated entries.", file=sys.stderr)
+
     best_by_key: dict[tuple[str, str], tuple[int, str, str, bool]] = {}
-    curated_keys: set[tuple[str, str]] = set()
-    for s, r, p, o in curated:
-        curated_keys.add((s, r))
 
     with zipfile.ZipFile(zip_path) as zf:
         csv_name = zf.namelist()[0]
         with zf.open(csv_name) as f:
             reader = csv.reader(io.TextIOWrapper(f, encoding="utf-8"))
             for row in reader:
-                if len(row) < 12:
+                if len(row) < 13:
                     continue
                 if row[1] == "-1" or row[2] == "-1":
                     continue
+
                 surface = row[0].strip()
+                norm_surface = row[12].strip()
+                # 正規化表記と異なる当て字・表記ゆれは除外（ただし正規化表記が '*' の場合は許可）
+                if norm_surface != "*" and norm_surface != surface:
+                    continue
+
                 pos_mapped = map_pos(row[5], row[6], row[10])
                 if not pos_mapped:
                     continue
                 is_proper = pos_mapped == "n_proper"
                 pos = "n" if is_proper else pos_mapped
 
-                # 見出し長・文字種フィルタ
                 if not (1 <= len(surface) <= 10):
                     continue
                 if not VALID_SURFACE_RE.match(surface):
@@ -220,6 +392,9 @@ def main() -> None:
                 if not (2 <= morae <= 10):
                     continue
 
+                if not is_reading_plausible(surface, reading):
+                    continue
+
                 key = (surface, reading)
                 if key in curated_keys:
                     continue
@@ -229,83 +404,59 @@ def main() -> None:
                 except ValueError:
                     cost = 10000
 
-                # 正規化表記と一致する標準表記を優先（表記ゆれは後ろへ）
-                norm_surface = row[12].strip() if len(row) > 12 else ""
-                is_canonical = (norm_surface == surface) or (norm_surface == "*")
-                effective_cost = cost + (0 if is_canonical else 2500)
                 origin = guess_origin(surface, reading, pos)
-
                 prev = best_by_key.get(key)
-                if prev is None or effective_cost < prev[0]:
-                    best_by_key[key] = (effective_cost, pos, origin, is_proper)
+                if prev is None or cost < prev[0]:
+                    best_by_key[key] = (cost, pos, origin, is_proper)
 
-    # カテゴリ別にコスト昇順ソートして、標準辞書をバランス良く構成する
-    buckets: dict[str, list[tuple[int, str, str, str, str]]] = {
-        "n_wk": [],   # 和語・漢語の普通名詞
-        "v": [],      # 動詞
-        "a": [],      # 形容詞・形状詞
-        "adv": [],    # 副詞
-        "n_g": [],    # 外来語名詞
-        "proper": [], # 固有名詞
-    }
-    for (surface, reading), (cost, pos, origin, is_proper) in best_by_key.items():
-        rec = (cost, surface, reading, pos, origin)
-        if is_proper:
-            buckets["proper"].append(rec)
-        elif pos == "v":
-            buckets["v"].append(rec)
-        elif pos == "a":
-            buckets["a"].append(rec)
-        elif pos == "adv":
-            buckets["adv"].append(rec)
-        elif origin == "g":
-            buckets["n_g"].append(rec)
-        else:
-            buckets["n_wk"].append(rec)
+    raw_records = [
+        (cost, surface, reading, pos, origin, is_proper)
+        for (surface, reading), (cost, pos, origin, is_proper) in best_by_key.items()
+    ]
+    cleaned = filter_readings_per_surface(raw_records, wordfreq, curated_readings_by_surface)
+    print(
+        f"Filtered readings: {len(raw_records):,} -> {len(cleaned):,} clean entries.",
+        file=sys.stderr,
+    )
 
-    for b in buckets.values():
-        b.sort(key=lambda x: (x[0], len(x[2]), x[2], x[1]))
+    # 一般語と固有名詞を分け、日常頻出度 (eff_zipf) 降順 → コスト昇順でソート
+    common_list = [r for r in cleaned if not r[5]]
+    proper_list = [r for r in cleaned if r[5]]
 
-    # 標準辞書（core_limit）の配分比率（和語・漢語・用言を手厚く）
+    # 頻出度が高い語を最優先（同頻出度ならSudachiコストが低い＝自然な語を優先）
+    common_list.sort(key=lambda x: (-x[6], x[0], len(x[2]), x[2]))
+    proper_list.sort(key=lambda x: (-x[6], x[0], len(x[2]), x[2]))
+
+    # 標準辞書は日常使用が確認された語（eff_zipf >= 1.8）を優先して最大 core_limit 語
     core_slots = max(0, args.core_limit - len(curated))
-    quotas = {
-        "n_wk": int(core_slots * 0.56),
-        "v": int(core_slots * 0.18),
-        "a": int(core_slots * 0.10),
-        "adv": int(core_slots * 0.06),
-        "n_g": int(core_slots * 0.10),
-    }
+    daily_common = [r for r in common_list if r[6] >= 1.8]
+    rare_common = [r for r in common_list if r[6] < 1.8]
 
-    core_from_sudachi: list[tuple[int, str, str, str, str]] = []
-    rem_common: list[tuple[int, str, str, str, str]] = []
-    for k, q in quotas.items():
-        core_from_sudachi.extend(buckets[k][:q])
-        rem_common.extend(buckets[k][q:])
+    core_selected = daily_common[:core_slots]
+    rem_daily = daily_common[core_slots:]
 
-    # 枠が余っていれば残りの一般語から補充
-    if len(core_from_sudachi) < core_slots:
-        rem_common.sort(key=lambda x: (x[0], len(x[2]), x[2], x[1]))
-        shortfall = core_slots - len(core_from_sudachi)
-        core_from_sudachi.extend(rem_common[:shortfall])
-        rem_common = rem_common[shortfall:]
-    else:
-        rem_common.sort(key=lambda x: (x[0], len(x[2]), x[2], x[1]))
+    # 拡張辞書には残りの一般語＋頻出固有名詞を入れる
+    ext_pool = rem_daily + [r for r in proper_list if r[6] >= 2.0] + rare_common + [r for r in proper_list if r[6] < 2.0]
+    ext_selected = ext_pool[: args.ext_limit]
 
-    # 拡張辞書は残りの一般語を優先し、枠が余れば頻出の固有名詞を追加
-    ext_combined = rem_common + buckets["proper"]
-    ext_selected = ext_combined[: args.ext_limit]
+    # 最終的に標準辞書内も頻出度降順で並べておく
+    core_entries = list(curated) + [
+        (s, r, p, o, zipf_to_score(z)) for _, s, r, p, o, _, z in core_selected
+    ]
+    core_entries.sort(key=lambda x: (-x[4], len(x[1]), x[1], x[0]))
 
-    core_entries = list(curated) + [(s, r, p, o) for _, s, r, p, o in core_from_sudachi]
-    ext_entries = [(s, r, p, o) for _, s, r, p, o in ext_selected]
+    ext_entries = [
+        (s, r, p, o, zipf_to_score(z)) for _, s, r, p, o, _, z in ext_selected
+    ]
 
     write_tsv(
         CORE_OUT,
-        f"夜綴り 標準辞書（日常・文芸コア {len(core_entries)}語） / Source: SudachiDict (Apache-2.0) + curated",
+        f"夜綴り 標準辞書（日常・文芸コア {len(core_entries)}語） / Source: SudachiDict (Apache-2.0) + wordfreq + curated",
         core_entries,
     )
     write_tsv(
         EXT_OUT,
-        f"夜綴り 拡張辞書（{len(ext_entries)}語） / Source: SudachiDict (Apache-2.0)",
+        f"夜綴り 拡張辞書（{len(ext_entries)}語） / Source: SudachiDict (Apache-2.0) + wordfreq",
         ext_entries,
     )
 

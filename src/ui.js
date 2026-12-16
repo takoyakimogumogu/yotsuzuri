@@ -139,8 +139,10 @@ function renderResultRowHtml(resEntry, opts, pinnedIds) {
   return `
     <tr class="result-row">
       <td class="word-cell">
-        <span class="word-surface">${escapeHtml(item.surface)}</span>
-        ${showReading ? `<span class="word-reading">${readingHtml}</span>` : ''}
+        <button type="button" class="word-trigger" data-meaning-id="${escapeHtml(item.id)}" title="タップして意味を見る">
+          <span class="word-surface">${escapeHtml(item.surface)}</span>
+          ${showReading ? `<span class="word-reading">${readingHtml}</span>` : ''}
+        </button>
       </td>
       <td class="vowel-cell" aria-label="響き ${escapeHtml(item.vowelStr)}">${vowelHtml}</td>
       <td class="meta-cell">${ORIGIN_LABEL[item.origin] || '和語'} / ${POS_LABEL[item.pos] || '他'}</td>
@@ -351,3 +353,58 @@ export function syncControlStyles(state) {
       : `詳細絞り込みを開く${countText} ▼`;
   }
 }
+
+export function renderMeaningModalHeader(entry, isPinned) {
+  document.getElementById('meaningModalTitle').textContent = entry.surface;
+  document.getElementById('meaningModalReading').textContent = entry.reading;
+  document.getElementById('meaningModalMeta').textContent =
+    `${entry.moraCount}音 ・ 響き ${entry.vowelStr} ・ ${ORIGIN_LABEL[entry.origin] || '和語'} / ${POS_LABEL[entry.pos] || '他'}`;
+
+  const pinBtn = document.getElementById('meaningPinBtn');
+  if (pinBtn) {
+    pinBtn.textContent = isPinned ? '控え済' : '控える';
+    pinBtn.classList.toggle('is-pinned', isPinned);
+    pinBtn.setAttribute('aria-pressed', String(isPinned));
+  }
+}
+
+export function renderMeaningModalLoading(extLinks) {
+  document.getElementById('meaningModalBody').innerHTML = `
+    <p class="muted-note" role="status">意味を調べています…</p>
+  `;
+  renderMeaningExternalLinks(extLinks);
+}
+
+export function renderMeaningModalResult(result, extLinks) {
+  const body = document.getElementById('meaningModalBody');
+  if (result.definitions && result.definitions.length > 0) {
+    const listHtml = result.definitions.map(def => `
+      <li class="meaning-item">
+        ${def.pos ? `<span class="meaning-pos">${escapeHtml(def.pos)}</span>` : ''}
+        <span class="meaning-text">${escapeHtml(def.text)}</span>
+      </li>
+    `).join('');
+    const sourceHtml = result.source
+      ? `<p class="meaning-source">出典：<a href="${escapeHtml(result.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(result.source)}</a></p>`
+      : '';
+    body.innerHTML = `<ol class="meaning-list">${listHtml}</ol>${sourceHtml}`;
+  } else if (result.networkError) {
+    body.innerHTML = `
+      <p class="muted-note">通信エラーのため意味を取得できませんでした。下の外部辞書リンクから確認できます。</p>
+    `;
+  } else {
+    body.innerHTML = `
+      <p class="muted-note">内蔵の辞書検索では解説が見つかりませんでした。下の外部辞書リンクから詳しく調べられます。</p>
+    `;
+  }
+  renderMeaningExternalLinks(extLinks);
+}
+
+function renderMeaningExternalLinks(extLinks) {
+  const el = document.getElementById('meaningExternalLinks');
+  if (!el) return;
+  el.innerHTML = extLinks.map(link =>
+    `<a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-compact">${escapeHtml(link.label)}で調べる ↗</a>`
+  ).join('');
+}
+
