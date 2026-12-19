@@ -554,11 +554,27 @@ html:not(.dark) .icon-sun {
 }
 
 .collapsible-controls {
-  display: flex;
+  display: none;
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--divider);
+  background-color: var(--surface);
+}
+
+.collapsible-controls.is-open {
+  display: flex;
+}
+
+.mobile-filter-toggle {
+  font-weight: 600;
+}
+
+.mobile-filter-toggle.has-active,
+.mobile-filter-toggle[aria-expanded="true"] {
+  background-color: var(--accent-tint);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .vowel-query-block {
@@ -658,37 +674,6 @@ html:not(.dark) .icon-sun {
   accent-color: var(--accent);
 }
 
-.mora-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.mora-chip {
-  min-height: 38px;
-  padding: 0 12px;
-  font-family: inherit;
-  font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--text);
-  background-color: var(--btn-bg);
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease;
-}
-
-.mora-chip:hover {
-  background-color: var(--accent-tint);
-  color: var(--accent);
-}
-
-.mora-chip[aria-pressed="true"] {
-  background-color: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
-}
-
 .result-keyword-wrap {
   display: inline-flex;
   align-items: center;
@@ -722,14 +707,6 @@ html:not(.dark) .icon-sun {
   .mobile-filter-toggle {
     min-height: 44px;
     padding: 0 12px;
-    font-weight: 600;
-  }
-
-  .mobile-filter-toggle.has-active,
-  .mobile-filter-toggle[aria-expanded="true"] {
-    background-color: var(--accent-tint);
-    border-color: var(--accent);
-    color: var(--accent);
   }
 
   .analysis-bar {
@@ -758,14 +735,8 @@ html:not(.dark) .icon-sun {
   }
 
   .collapsible-controls {
-    display: none;
     padding: 12px 0;
     gap: 12px;
-    background-color: var(--surface);
-  }
-
-  .collapsible-controls.is-open {
-    display: flex;
   }
 
   .result-keyword-wrap {
