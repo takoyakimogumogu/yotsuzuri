@@ -73,10 +73,10 @@ export function renderDictMeta(dict, isLoadingExt = false) {
 }
 
 export function renderLoadingState(message = '書棚を開いています…') {
-  const summaryEl = document.getElementById('resultSummary');
+  const statusEl = document.getElementById('searchStatusBar');
   const tabEl = document.getElementById('moraTabBar');
   const container = document.getElementById('resultsContainer');
-  if (summaryEl) summaryEl.textContent = message;
+  if (statusEl) statusEl.textContent = message;
   if (tabEl) tabEl.innerHTML = '';
   if (container) {
     container.innerHTML = `
@@ -89,10 +89,10 @@ export function renderLoadingState(message = '書棚を開いています…') {
 }
 
 export function renderErrorState(message) {
-  const summaryEl = document.getElementById('resultSummary');
+  const statusEl = document.getElementById('searchStatusBar');
   const tabEl = document.getElementById('moraTabBar');
   const container = document.getElementById('resultsContainer');
-  if (summaryEl) summaryEl.textContent = '辞書を読み込めませんでした';
+  if (statusEl) statusEl.textContent = '辞書を読み込めませんでした';
   if (tabEl) tabEl.innerHTML = '';
   if (container) {
     container.innerHTML = `
@@ -104,22 +104,35 @@ export function renderErrorState(message) {
   }
 }
 
-export function renderWordAnalysis(info) {
-  const bar = document.getElementById('wordAnalysisBar');
-  if (!bar) return;
-  if (!info.rawWord) {
-    bar.innerHTML = '';
+function renderSearchStatusBar(info, count, state) {
+  const statusEl = document.getElementById('searchStatusBar');
+  if (!statusEl) return;
+
+  const kwNote = state.resultKeyword.trim()
+    ? ` <span class="status-sep">・</span><span>文字「${escapeHtml(state.resultKeyword.trim())}」</span>`
+    : '';
+  const countHtml = `<span class="status-sep">／</span><span class="status-count">${count.toLocaleString()}件</span>`;
+
+  if (info.rawWord && (!info.queryPhon || info.queryPhon.moraCount === 0)) {
+    statusEl.innerHTML = `<span class="analysis-error">未登録の漢字です。ひらがなで入力するか詳細設定から響き（母音）を指定してください。</span>`;
     return;
   }
-  if (!info.queryPhon || info.queryPhon.moraCount === 0) {
-    bar.innerHTML = `<span class="analysis-error">未登録の漢字です。ひらがなで入力するか響き（母音）を指定してください。</span>`;
+
+  if (state.useManualVowel && info.activePatternStr) {
+    statusEl.innerHTML = `
+      <span>響き <span class="status-strong mono-inline">${escapeHtml(info.activePatternStr)}</span></span>${kwNote}${countHtml}
+    `;
     return;
   }
-  bar.innerHTML = `
-    <span>読み: <span class="analysis-strong">${escapeHtml(info.queryReading)}</span></span>
-    <span class="tabular">音数: <span class="analysis-strong">${info.queryPhon.moraCount}音</span></span>
-    <span>響き: <span class="analysis-strong mono-inline">${info.queryPhon.vowels.join('-')}</span></span>
-  `;
+
+  if (info.queryPhon && info.queryPhon.moraCount > 0) {
+    statusEl.innerHTML = `
+      <span><span class="status-strong">${escapeHtml(info.queryReading)}</span>（${info.queryPhon.moraCount}音・<span class="mono-inline">${info.queryPhon.vowels.join('-')}</span>）</span>${kwNote}${countHtml}
+    `;
+    return;
+  }
+
+  statusEl.innerHTML = `<span>蔵書一覧</span>${kwNote}${countHtml}`;
 }
 
 function renderResultRowHtml(resEntry, opts) {
@@ -174,19 +187,16 @@ export function resolveActiveMora(searchOut, state) {
 
 export function renderSearchResults(searchOut, state, groupLimits) {
   const { info, results, groups, moraKeys, targetMora, opts } = searchOut;
-  const summaryEl = document.getElementById('resultSummary');
   const tabEl = document.getElementById('moraTabBar');
   const container = document.getElementById('resultsContainer');
 
-  const patDisplay = info.activePatternStr ? `響き「${info.activePatternStr}」の候補` : '蔵書一覧';
-  const kwNote = state.resultKeyword.trim() ? `（文字「${state.resultKeyword.trim()}」で絞込）` : '';
-  summaryEl.textContent = `${patDisplay}${kwNote}：${results.length.toLocaleString()}件`;
+  renderSearchStatusBar(info, results.length, state);
 
   if (results.length === 0) {
     tabEl.innerHTML = '';
     const hint = state.resultKeyword.trim()
-      ? '結果内の文字絞り込みを消去するか、一致する音数を「2音以上」に下げてみてください。'
-      : '一致する音数を「2音以上」に下げるか、「ん・っ無視」「おう≒おお」「拡張辞書」を有効にして探してみてください。';
+      ? '詳細設定の「結果内を絞る」を消去するか、一致する音数を「2音以上」に下げてみてください。'
+      : '詳細設定から一致する音数を「2音以上」に下げるか、「ん・っ無視」「おう≒おお」「拡張辞書」を有効にして探してみてください。';
     container.innerHTML = `
       <div class="empty-state">
         <p><strong>この条件に重なる響きは、まだ書棚に見当たりません。</strong></p>
@@ -310,6 +320,11 @@ export function syncControlStyles(state) {
     btn.setAttribute('aria-pressed', String(btn.dataset.mode === state.matchMode));
   });
 
+  const clearWordBtn = document.getElementById('clearWordBtn');
+  if (clearWordBtn) {
+    clearWordBtn.hidden = !state.wordQuery;
+  }
+
   const ta = document.getElementById('memoTextarea');
   const fontBtn = document.getElementById('fontToggleBtn');
   ta.classList.toggle('is-serif', state.memoSerif);
@@ -333,18 +348,25 @@ export function syncControlStyles(state) {
   const extToggle = document.getElementById('extDictToggle');
   if (extToggle) extToggle.checked = state.extDictEnabled;
 
-  // モバイル詳細条件（母音パッド＋フィルタ群）の開閉状態と適用件数
+  // 詳細設定パネル（母音パッド＋フィルタ群）の開閉状態と適用件数
   const collapsible = document.getElementById('collapsibleControls');
-  const filterToggleBtn = document.getElementById('mobileFilterToggle');
-  if (collapsible && filterToggleBtn) {
-    collapsible.classList.toggle('is-open', state.mobileFiltersOpen);
-    filterToggleBtn.setAttribute('aria-expanded', String(state.mobileFiltersOpen));
+  const detailToggle = document.getElementById('detailFilterToggle');
+  const detailLabel = document.getElementById('detailFilterLabel');
+  const detailCaret = document.getElementById('detailFilterCaret');
+  if (collapsible && detailToggle) {
+    collapsible.classList.toggle('is-open', state.detailFiltersOpen);
+    detailToggle.setAttribute('aria-expanded', String(state.detailFiltersOpen));
     const activeCount = countActiveDetailFilters(state);
-    filterToggleBtn.classList.toggle('has-active', activeCount > 0);
-    if (state.mobileFiltersOpen) {
-      filterToggleBtn.textContent = '閉じる';
-    } else {
-      filterToggleBtn.textContent = activeCount > 0 ? `条件(${activeCount})` : '条件';
+    detailToggle.classList.toggle('has-active', activeCount > 0);
+    if (detailLabel) {
+      if (state.detailFiltersOpen) {
+        detailLabel.textContent = activeCount > 0 ? `詳細設定を閉じる（${activeCount}件適用中）` : '詳細設定を閉じる';
+      } else {
+        detailLabel.textContent = activeCount > 0 ? `詳細設定（${activeCount}件適用中）` : '詳細設定（母音・品詞・並び順）';
+      }
+    }
+    if (detailCaret) {
+      detailCaret.textContent = state.detailFiltersOpen ? '▴' : '▾';
     }
   }
 }
