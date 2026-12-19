@@ -468,9 +468,64 @@ html:not(.dark) .icon-sun {
 .primary-search-bar {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--divider);
+  gap: 10px;
+}
+
+.search-field-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-field-icon {
+  position: absolute;
+  left: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.text-input.search-field-input {
+  padding-left: 38px;
+  padding-right: 40px;
+  min-height: 44px;
+}
+
+.search-field-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.search-clear-btn {
+  position: absolute;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.search-clear-btn:hover {
+  background-color: var(--accent-tint);
+  color: var(--text);
+}
+
+.search-clear-btn[hidden] {
+  display: none;
+}
+
+.controls-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
 }
 
 .field-label {
@@ -528,53 +583,81 @@ html:not(.dark) .icon-sun {
   padding: 6px 10px;
 }
 
-.analysis-bar {
-  margin-top: 6px;
-  font-size: var(--text-xs);
+/* Bordered 4-way Segmented Toggle Button (Visually distinct from underlined mora tabs) */
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background-color: var(--surface);
+}
+
+.segmented button {
+  min-height: 38px;
+  padding: 0 13px;
+  border: 0;
+  border-left: 1px solid var(--divider);
+  background-color: transparent;
   color: var(--muted);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  min-height: 22px;
+  font-family: inherit;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.14s ease, background-color 0.14s ease;
 }
 
-.analysis-bar:empty {
-  display: none;
+.segmented button:first-child {
+  border-left: 0;
 }
 
-.analysis-strong {
-  color: var(--text);
-  font-weight: 700;
+.segmented button:hover {
+  color: var(--accent);
+  background-color: var(--accent-tint);
 }
 
-.analysis-error {
-  color: var(--danger);
+.segmented button[aria-pressed="true"] {
+  background-color: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
+}
+
+.detail-toggle-btn {
+  min-height: 38px;
+  padding: 0 12px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  background-color: transparent;
+  border: 1px solid var(--border-soft);
+  color: var(--text);
+}
+
+.detail-toggle-btn.has-active,
+.detail-toggle-btn[aria-expanded="true"] {
+  background-color: var(--accent-tint);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.toggle-caret {
+  font-size: 0.75rem;
+  line-height: 1;
 }
 
 .collapsible-controls {
   display: none;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--divider);
-  background-color: var(--surface);
+  margin-top: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius);
+  background-color: var(--surface-sub);
 }
 
 .collapsible-controls.is-open {
   display: flex;
-}
-
-.mobile-filter-toggle {
-  font-weight: 600;
-}
-
-.mobile-filter-toggle.has-active,
-.mobile-filter-toggle[aria-expanded="true"] {
-  background-color: var(--accent-tint);
-  border-color: var(--accent);
-  color: var(--accent);
 }
 
 .vowel-query-block {
@@ -623,40 +706,6 @@ html:not(.dark) .icon-sun {
   gap: var(--space-2);
 }
 
-.segmented {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  border-bottom: 1px solid var(--divider);
-}
-
-.segmented button {
-  min-height: 40px;
-  padding: 0 12px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  background-color: transparent;
-  color: var(--muted);
-  font-family: inherit;
-  font-size: var(--text-xs);
-  font-weight: 500;
-  cursor: pointer;
-  transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
-}
-
-.segmented button:hover {
-  color: var(--accent);
-  background-color: var(--accent-tint);
-}
-
-.segmented button[aria-pressed="true"] {
-  color: var(--accent);
-  font-weight: 700;
-  border-bottom-color: var(--accent);
-  background-color: transparent;
-}
-
 .check-label {
   display: inline-flex;
   align-items: center;
@@ -689,43 +738,52 @@ html:not(.dark) .icon-sun {
   font-size: var(--text-xs);
 }
 
+/* Unified 1-line Status Bar (Word Analysis + Candidate Count) */
+.search-status-bar {
+  padding: 12px 0 4px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.status-strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.status-sep {
+  opacity: 0.55;
+}
+
+.status-count {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.analysis-error {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 /* Mobile-specific compact search bar & collapsible controls */
 @media (max-width: 767px) {
   .primary-search-bar {
+    gap: 8px;
+  }
+
+  .controls-toolbar {
+    flex-direction: column;
+    align-items: stretch;
     gap: 6px;
-    padding-bottom: 0;
-    border-bottom: 0;
-  }
-
-  .btn-clear-word {
-    min-width: 44px;
-    min-height: 44px;
-    padding: 0;
-    font-size: 1.125rem;
-  }
-
-  .mobile-filter-toggle {
-    min-height: 44px;
-    padding: 0 12px;
-  }
-
-  .analysis-bar {
-    margin-top: 4px;
-    font-size: 0.8125rem;
-    min-height: 0;
-    gap: 2px 10px;
-  }
-
-  .match-mode-row {
-    border-bottom: 1px solid var(--divider);
   }
 
   .segmented {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     width: 100%;
-    gap: 0;
-    border-bottom: 0;
   }
 
   .segmented button {
@@ -734,9 +792,20 @@ html:not(.dark) .icon-sun {
     text-align: center;
   }
 
+  .detail-toggle-btn {
+    width: 100%;
+    min-height: 42px;
+    justify-content: space-between;
+  }
+
   .collapsible-controls {
-    padding: 12px 0;
+    padding: 12px;
     gap: 12px;
+  }
+
+  .search-status-bar {
+    padding: 8px 0 2px;
+    font-size: 0.8125rem;
   }
 
   .result-keyword-wrap {

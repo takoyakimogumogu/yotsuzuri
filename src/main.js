@@ -16,7 +16,6 @@ import {
   renderMeaningModalResult,
   renderMemoStats,
   renderSearchResults,
-  renderWordAnalysis,
   resolveActiveMora,
   showToast,
   syncControlStyles
@@ -40,7 +39,7 @@ const state = {
   sortOrder: 'score',
   resultKeyword: '',
   extDictEnabled: false,
-  mobileFiltersOpen: false,
+  detailFiltersOpen: false,
   memoSerif: true,
   memoText: '',
   dockOpen: false,
@@ -103,7 +102,6 @@ function runSearchNow() {
   const out = executeSearch(state, dict);
   lastSearchOut = out;
 
-  renderWordAnalysis(out.info);
   if (!state.useManualVowel) {
     document.getElementById('vowelInput').value = out.info.activePatternStr;
   }
@@ -127,6 +125,7 @@ function bindEvents() {
     state.wordQuery = wordInput.value;
     state.useManualVowel = false;
     state.selectedMora = null;
+    syncControlStyles(state);
     scheduleSearch(60);
   });
 
@@ -259,11 +258,11 @@ function bindEvents() {
     });
   }
 
-  // モバイル詳細条件トグル
-  const mobileFilterToggle = document.getElementById('mobileFilterToggle');
-  if (mobileFilterToggle) {
-    mobileFilterToggle.addEventListener('click', () => {
-      state.mobileFiltersOpen = !state.mobileFiltersOpen;
+  // 詳細設定パネルの開閉トグル
+  const detailFilterToggle = document.getElementById('detailFilterToggle');
+  if (detailFilterToggle) {
+    detailFilterToggle.addEventListener('click', () => {
+      state.detailFiltersOpen = !state.detailFiltersOpen;
       syncControlStyles(state);
     });
   }
