@@ -395,7 +395,7 @@ export function renderMeaningModalResult(result, extLinks) {
       </li>
     `).join('');
     const sourceHtml = result.source
-      ? `<p class="meaning-source">出典：<a href="${escapeHtml(result.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(result.source)}</a></p>`
+      ? `<p class="meaning-source">出典：<a href="${escapeHtml(result.sourceUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(result.source)}<span class="sr-only">（新しいタブを開きます）</span></a></p>`
       : '';
     body.innerHTML = `<ol class="meaning-list">${listHtml}</ol>${sourceHtml}`;
   } else if (result.networkError) {
@@ -414,7 +414,7 @@ function renderMeaningExternalLinks(extLinks) {
   const el = document.getElementById('meaningExternalLinks');
   if (!el) return;
   el.innerHTML = extLinks.map(link =>
-    `<a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-compact">${escapeHtml(link.label)}で調べる ↗</a>`
+    `<a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-compact">${escapeHtml(link.label)}で調べる <span aria-hidden="true">↗</span><span class="sr-only">（新しいタブを開きます）</span></a>`
   ).join('');
 }
 

@@ -312,18 +312,24 @@ function bindEvents() {
     }
   });
 
-  // 結果テーブル内の操作（単語タップで意味表示・挿入・さらに表示）
+  // 結果テーブル内の操作（単語タップで意味表示・メモへ・さらに表示）
   let activeMeaningEntry = null;
   let meaningReqSeq = 0;
+  let lastMeaningOpener = null;
   const meaningModal = document.getElementById('meaningModal');
 
-  const closeMeaningModal = () => {
+  const closeMeaningModal = (restoreFocus = true) => {
     meaningModal.classList.remove('is-open');
     activeMeaningEntry = null;
+    if (restoreFocus && lastMeaningOpener && typeof lastMeaningOpener.focus === 'function') {
+      lastMeaningOpener.focus();
+    }
+    lastMeaningOpener = null;
   };
 
   const openMeaningModal = async entry => {
     if (!entry) return;
+    lastMeaningOpener = document.activeElement;
     activeMeaningEntry = entry;
     const reqId = ++meaningReqSeq;
     const extLinks = buildExternalDictLinks(entry.surface);
@@ -338,12 +344,12 @@ function bindEvents() {
     renderMeaningModalResult(result, extLinks);
   };
 
-  document.getElementById('closeMeaningBtn').addEventListener('click', closeMeaningModal);
+  document.getElementById('closeMeaningBtn').addEventListener('click', () => closeMeaningModal(true));
   meaningModal.addEventListener('click', e => {
-    if (e.target === meaningModal) closeMeaningModal();
+    if (e.target === meaningModal) closeMeaningModal(true);
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && meaningModal.classList.contains('is-open')) closeMeaningModal();
+    if (e.key === 'Escape' && meaningModal.classList.contains('is-open')) closeMeaningModal(true);
   });
 
   document.getElementById('meaningInsertBtn').addEventListener('click', () => {
@@ -478,7 +484,9 @@ function bindEvents() {
     }
   };
 
+  let lastImportOpener = null;
   const openModal = () => {
+    lastImportOpener = document.activeElement;
     updateCustomModalStatus();
     modal.classList.add('is-open');
     importTa.focus();
@@ -487,6 +495,10 @@ function bindEvents() {
     modal.classList.remove('is-open');
     importFileInput.value = '';
     importFileStatus.textContent = '';
+    if (lastImportOpener && typeof lastImportOpener.focus === 'function') {
+      lastImportOpener.focus();
+    }
+    lastImportOpener = null;
   };
 
   document.getElementById('openImportBtn').addEventListener('click', openModal);
