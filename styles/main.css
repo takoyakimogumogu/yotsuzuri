@@ -80,11 +80,11 @@ html, body {
   box-shadow: 0 0 0 2px #ffffff;
 }
 
-/* 夜の書庫（ダーク）：内側 藍鼠 / 外側 白 */
+/* 夜の書庫（ダーク）：内側 背景色 / 外側 白 */
 html.dark :focus-visible {
   outline: 2px solid #ffffff;
   outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: 0 0 0 2px var(--bg);
 }
 
 .skip-link {
